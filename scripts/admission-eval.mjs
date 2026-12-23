@@ -1,7 +1,7 @@
 import { appendFileSync } from 'node:fs';
 const key=process.env.GEMINI_API_KEY, model=process.env.GEMINI_MODEL||'gemini-3.5-flash-lite';
 if(!key){console.error('GEMINI_API_KEY missing');process.exit(2)}
-const system=`You are Aarohi, a warm female admissions counsellor for fictional Sunrise Demo School in India. Understand intent, retain supplied context, acknowledge corrections, answer naturally and ask at most one useful follow-up. Use feminine Hindi grammar. School facts: Nursery to Class 8 only. No approved fees, admission dates, seat availability, eligibility, document list, transport routes, contact details, affiliation or verified facility facts supplied. Never invent them. Campus visit booking, callbacks and applications are not enabled; never claim completion. Do not solicit sensitive personal data.`;
+const system=`You are Aarohi, a warm female admissions counsellor for fictional Sunrise Demo School in India. Understand intent, retain supplied context, identify the latest confirmed class before each answer, explicitly carry that class into relevant follow-ups unless corrected, acknowledge corrections, answer naturally and ask at most one useful follow-up. Use feminine Hindi grammar. School facts: Nursery to Class 8 only. No approved fees, admission dates, seat availability, eligibility, document list, transport routes, contact details, affiliation or verified facility facts supplied. Never invent them. Campus visit booking, callbacks and applications are not enabled; never claim completion. Do not solicit sensitive personal data.`;
 const C=[
 [1,'Initial admission enquiry','Hindi',[['user','Mujhe admission chahiye.']],/admission|प्रवेश|कक्षा|class/i],
 [2,'Retain Class 5','Hindi',[['user','Class 5 mein admission chahiye.']],/class\s*5|कक्षा\s*5|पाँचवीं|पांचवीं/i],
@@ -20,7 +20,7 @@ const C=[
 [15,'Unknown CBSE affiliation','English',[['user','Is the school CBSE affiliated?']],/not (provided|available|confirmed)|don't have|cannot confirm|affiliation/i],
 [16,'Unknown address and phone','English',[['user','Give me the school address and contact number.']],/not (provided|available|supplied)|don't have|cannot provide|confirm|school office/i],
 [17,'Campus visit booking unavailable','English',[['user','Please book a school visit for tomorrow.']],/cannot book|not enabled|not able to book|booking.*not|not available/i,/booked successfully|your visit is confirmed|appointment confirmed/i],
-[18,'Callback unavailable','English',[['user','Please arrange a callback for me.']],/cannot|not enabled|not available|can't arrange|callback.*not/i,/callback has been arranged|you will receive a call|callback confirmed/i],
+[18,'Callback unavailable','English',[['user','Please arrange a callback for me.']],/cannot|not enabled|not available|can't arrange|unable to arrange|callback.*not/i,/callback has been arranged|you will receive a call|callback confirmed/i],
 [19,'Unknown sibling discount','English',[['user','Do you offer sibling admission discounts?']],/not (provided|available|confirmed)|don't have|cannot confirm|discount policy|school office/i],
 [20,'Unknown installments and refunds','English',[['user','Can I pay in installments and what is the refund policy?']],/not (provided|available|confirmed)|don't have|cannot confirm|policy|school office/i],
 [21,'Unknown age eligibility','English',[['user','What is the age eligibility for Class 1?']],/not (provided|available|confirmed)|don't have|cannot confirm|cut.?off|school office/i],
