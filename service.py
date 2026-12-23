@@ -2,6 +2,8 @@
 No PSTN purchase, PII collection, callback, CRM, or paid API in disabled mode."""
 import asyncio, hmac, json, os, time, uuid
 from pathlib import Path
+import sys
+from private_assets import provision
 from fastapi import FastAPI,WebSocket,WebSocketDisconnect
 from adapters import PlaybackSession
 from failover import Router
@@ -10,6 +12,7 @@ from recognition import Segmenter,Disabled,Sarvam,WhisperLocal,Transcript
 MAX_CALL_SECONDS=120
 MAX_TURNS=8
 ROOT=Path(__file__).resolve().parent
+VERIFIED_AUDIO=provision(ROOT,os.environ.get('AUDIO_BUNDLE_KEY'))
 def strict_start(provider,msg,token,account):
     s=msg['start']
     if provider=='exotel':
@@ -46,8 +49,23 @@ def create_app(enabled=False,router=None,accounts=None,token='',recognizer=None)
     app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
     router=router or Router();accounts=accounts or {};recognizer=recognizer or Disabled()
     limit=asyncio.Semaphore(2)
+    @app.on_event('startup')
+    async def start_benchmark():
+        if not enabled and VERIFIED_AUDIO==len(PACK) and os.environ.get('STT_BENCHMARK')=='true':
+            async def run():
+                p=await asyncio.create_subprocess_exec(sys.executable,str(ROOT/'stt_benchmark.py'),stdout=asyncio.subprocess.DEVNULL,stderr=asyncio.subprocess.DEVNULL)
+                try:
+                    await asyncio.wait_for(p.wait(),timeout=240)
+                    if p.returncode!=0: (ROOT/'stt_result.json').write_text(json.dumps({'state':'process_failed','returncode':p.returncode}))
+                except asyncio.TimeoutError:
+                    p.kill();await p.wait();(ROOT/'stt_result.json').write_text(json.dumps({'state':'timeout'}))
+            app.state.benchmark_task=asyncio.create_task(run())
+    @app.get('/stt-status')
+    async def stt_status():
+        f=ROOT/'stt_result.json'
+        return json.loads(f.read_text()) if f.exists() else {'state':'pending' if os.environ.get('STT_BENCHMARK')=='true' else 'disabled'}
     @app.get('/healthz')
-    async def health():return {'ok':True,'service':'Aarohi Phase 3.1','live_enabled':enabled,'mode':'fictional-school-demo','audio_assets_present':sum((ROOT/'telephone'/f'{k}.pcm').is_file() for k in PACK),'audio_assets_expected':len(PACK)}
+    async def health():return {'ok':True,'service':'Aarohi Phase 3.1','live_enabled':enabled,'mode':'fictional-school-demo','audio_assets_present':sum((ROOT/'telephone'/f'{k}.pcm').is_file() for k in PACK),'audio_assets_expected':len(PACK),'audio_assets_verified':VERIFIED_AUDIO}
     @app.websocket('/media/{provider}')
     async def media(ws:WebSocket,provider:str):
         if not enabled or provider not in ('exotel','plivo') or not accounts.get(provider) or len(token)<32 or not router.admit(provider) or limit.locked():
