@@ -1,5 +1,6 @@
 const vm=require('vm'),fs=require('fs'),assert=require('assert');const nodes={};const get=id=>nodes[id]??={value:id==='lang'?'en':'',checked:false,textContent:'',disabled:false};
-const c=vm.createContext({document:{getElementById:get,querySelectorAll:()=>[]},window:{},console,fetch:()=>new Promise(()=>{}),Map,JSON,Number,Error});vm.runInContext(fs.readFileSync('app.js','utf8'),c);c.data=JSON.parse(fs.readFileSync('faq.json'));vm.runInContext('bank=data.records',c);
+let timers=new Map(),tid=0;const flushTimers=()=>{let jobs=[...timers.values()];timers.clear();jobs.forEach(fn=>fn())};
+const c=vm.createContext({setTimeout:fn=>{timers.set(++tid,fn);return tid},clearTimeout:id=>timers.delete(id),document:{getElementById:get,querySelectorAll:()=>[]},window:{},console,fetch:()=>new Promise(()=>{}),Map,JSON,Number,Error});vm.runInContext(fs.readFileSync('app.js','utf8'),c);c.data=JSON.parse(fs.readFileSync('faq.json'));vm.runInContext('bank=data.records',c);
 const cases=[['What is the one-time admission fee?','NEW_PARENT','FAQ-064'],['नर्सरी की फीस कितनी है','NEW_PARENT','FAQ-061'],['robotics lab hai','UNCLASSIFIED','FAQ-124'],['My child studies here. School timings?','EXISTING_PARENT','FAQ-081'],['teacher vacancy','OTHER','human'],['मेरे बच्चे की शिकायत है','EXISTING_PARENT','human'],['accounts department','OTHER','human'],['vendor','OTHER','human'],['holiday tomorrow','UNCLASSIFIED','human'],['emergency','UNCLASSIFIED','urgent'],['unknown words','UNCLASSIFIED','clarify']];for(const [q,cat,id] of cases){c.q=q;let r=vm.runInContext('route(q,"UNCLASSIFIED")',c);assert.equal(r.category,cat,q);assert.equal(r.id||r.reply,id,q)}
 c.q='attendance';assert.equal(vm.runInContext('route(q,"EXISTING_PARENT").reply',c),'human');
 assert.equal(c.data.records.length,200);assert(!fs.readFileSync('app.js','utf8').includes('script.google.com'));console.log('PASS 12 routing cases, 200 FAQs, no Phase 1 endpoint');
@@ -61,7 +62,7 @@ let spoken=[],aborted=false; c.window.isSecureContext=true;
 c.window.SpeechSynthesisUtterance=c.SpeechSynthesisUtterance=function(t){this.text=t};
 c.window.speechSynthesis=c.speechSynthesis={cancel(){},resume(){},getVoices(){return []},speak(u){spoken.push(u.text);u.onstart();u.onend()}};
 let sr;c.window.SpeechRecognition=function(){sr=this;this.start=()=>{};this.abort=()=>{aborted=true}};
-get('mic').onclick();const result=[{transcript:'admission lena hai',confidence:.2}];result.isFinal=true;sr.onresult({results:[result],resultIndex:0});
+get('mic').onclick();const result=[{transcript:'admission lena hai',confidence:.2}];result.isFinal=true;sr.onresult({results:[result],resultIndex:0});assert.match(get('state').textContent,/Understanding/);flushTimers();
 assert(aborted);assert.match(get('heard').textContent,/admission lena hai · Recognized/);assert.match(spoken.at(-1),/Which class/);
 for(const q of ['class five','fees kitni hai','campus visit']){c.q=q;vm.runInContext('ask(q,.2,true)',c);assert.equal(get('voiceStatus').textContent,'Voice playback completed.'); if(q==='class five')assert.match(spoken.at(-1),/admission process/);if(q==='fees kitni hai')assert.match(spoken.at(-1),/counselor confirmation/);}
 get('reset').onclick();get('lang').value='hinglish';c.q='मुझे एडमिशन लेना है';vm.runInContext('ask(q,.2,true)',c);assert.match(spoken.at(-1),/किस कक्षा/);
@@ -76,3 +77,15 @@ get('reset').onclick();c.q='school bus available hai kya';vm.runInContext('ask(q
 get('reset').onclick();c.q='fee structure';vm.runInContext('ask(q,.2,true)',c);c.q='class 1';vm.runInContext('ask(q,.2,true)',c);assert.equal(vm.runInContext('lastIntent',c),'FAQ-062');
 for(const [q,id] of [['school kidhar hai','FAQ-002'],['is it a CBSE school','FAQ-011'],['nursery age kitni chahiye','FAQ-031'],['sibling discount fees','FAQ-074'],['school mein CCTV hai','FAQ-154'],['swimming pool hai','FAQ-134'],['medical room hai','FAQ-161'],['school establishment year','FAQ-003']]){c.q=q;const r=vm.runInContext('route(q,"UNCLASSIFIED")',c);assert.equal(r.id,id,q)}
 console.log('PASS context memory, automatic reply language and cross-language intent tests');
+
+get('reset').onclick();get('lang').value='en';
+const gradePhrases=["I want to take admission in class fifth.", "I’m looking for admission in fifth standard", "Could I admit my daughter to grade V?", "I want admission in class 5th", "I need admission in fifth", "I want to enroll my child in grade five", "Mujhe class fifth mein admission lena hai", "मुझे पाँचवीं कक्षा में एडमिशन लेना है", "क्लास फिफ्थ में एडमिशन चाहिए", "class 5 में एडमिशन चाहिए", "admission in class ५", "I want add mission in class fifth"];
+for(const q of gradePhrases){c.q=q;let r=vm.runInContext('route(q,"UNCLASSIFIED")',c);assert.equal(r.category,'NEW_PARENT',q);assert.equal(r.grade,'Class 5',q);assert.equal(r.reply||r.id,q.startsWith('Could I')?'FAQ-027':'admissionOptions',q)}
+get('mic').onclick();let a=[{transcript:'I want to take admission',confidence:.6}];a.isFinal=true;sr.onresult({results:[a],resultIndex:0});assert.match(get('state').textContent,/Understanding/);
+let b=[{transcript:'in class fifth',confidence:.6}];b.isFinal=false;sr.onresult({results:[a,b],resultIndex:1});assert.equal(timers.size,0);assert.match(get('state').textContent,/Listening/);
+b.isFinal=true;sr.onresult({results:[a,b],resultIndex:1});assert.equal(timers.size,1);flushTimers();assert.match(spoken.at(-1),/Class 5/);assert.match(get('heard').textContent,/I want to take admission in class fifth/);
+for(const [q,expected] of [['What is the procedure?','FAQ-041'],['What documents do I need?','FAQ-051'],['Are there seats available?','FAQ-027'],['How much are the fees?','gradeFee']]){c.q=q;vm.runInContext('ask(q,.4,true)',c);assert.equal(vm.runInContext('lastIntent',c),expected,q)}
+assert.match(spoken.at(-1),/Class 5/);assert.equal(vm.runInContext('grade',c),'Class 5');
+get('reset').onclick();c.h=[{transcript:'I want admission',confidence:.4},{transcript:'I want admission in class fifth',confidence:.3}];assert.equal(vm.runInContext('selectSpeech(h).d.grade',c),'Class 5');
+c.h=[{transcript:'I want admission in class fifth',confidence:.4},{transcript:'I want admission in class sixth',confidence:.3}];assert.equal(vm.runInContext('selectSpeech(h).d.reply',c),'gradeUnclear');
+console.log('PASS 12 full-sentence Class 5 paraphrases, buffered multi-segment speech, 4 contextual follow-ups and ambiguous class checks');

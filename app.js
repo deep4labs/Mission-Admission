@@ -1,12 +1,14 @@
 'use strict';
 const $=id=>document.getElementById(id), norm=s=>String(s).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu,' ').trim();
-let bank=[], category='UNCLASSIFIED', grade='', awaitingGrade=false, lastUnmatched=false, lastAnswer=null, lastIntent='', autoLang='en', rec=null, speaking=false, audio=null, clips=new Map(), epoch=0;
+let bank=[], category='UNCLASSIFIED', grade='', awaitingGrade=false, lastUnmatched=false, lastAnswer=null, lastIntent='', autoLang='en', rec=null, speaking=false, audio=null, speechTimer=null, clips=new Map(), epoch=0;
 const labels={NEW_PARENT:'New parent · Admissions',EXISTING_PARENT:'Existing parent · School administration',OTHER:'Other caller · Department routing',UNCLASSIFIED:'General enquiry'};
 const texts={
 admissionStart:['Certainly! Which class are you looking for admission to?','ज़रूर जी! आप किस कक्षा में एडमिशन करवाना चाहते हैं?'],
 admissionOptions:['Thank you! Would you like to know the admission process, fees, or arrange a campus visit?','धन्यवाद जी! आप एडमिशन प्रक्रिया, फीस या स्कूल विजिट में से किसकी जानकारी चाहेंगे?'],
 gradeFee:['The exact fee for this class needs counselor confirmation. Would you like to preview a campus visit or callback?','जी, इस कक्षा की सही फीस काउंसलर से कन्फर्म होगी। आप स्कूल विजिट या कॉलबैक का विकल्प देखना चाहेंगे?'],
-repeatHelp:['I can help with admission, fees, facilities, or timings. Which would you like to know?','जी, एडमिशन, फीस, सुविधाएँ या स्कूल टाइमिंग में से किसकी जानकारी चाहिए?'],
+repeatHelp:['Could you tell me exactly what you would like to know? For example, the class, fees or admission process.','जी, आप ठीक किस बारे में जानना चाहते हैं? जैसे कक्षा, फीस या एडमिशन प्रक्रिया।'],
+gradeUnclear:['Did you mean a particular class? Please tell me just the class number.','जी, आप किस कक्षा की बात कर रहे हैं? कृपया सिर्फ कक्षा का नंबर बताइए।'],
+clarifyAdmission:['I understood that this is about admission. What exactly would you like to know: the process, fees, seats, or a visit?','जी, एडमिशन की बात समझ गई। आप प्रक्रिया, फीस, सीट या स्कूल विजिट में से क्या जानना चाहते हैं?'],
 
 howareyou:['I’m doing well, thank you! How may I help you with the school today?','मैं ठीक हूँ, धन्यवाद जी! बताइए, स्कूल से जुड़ी किस जानकारी में आपकी मदद कर सकती हूँ?'],
 hello:['Namaste! I’m Aarohi, your AI school receptionist. How may I help you?','नमस्ते जी! मैं आरोही, आपकी एआई स्कूल रिसेप्शनिस्ट हूँ। बताइए, मैं आपकी कैसे मदद कर सकती हूँ?'],
@@ -77,15 +79,15 @@ function smallTalk(n){
  if(/^(?:can you help me|i need help|help me|how can you help|what can you do|aap meri madad kar sakti (?:hain|hai)|madad chahiye|मदद चाहिए|आप क्या कर सकती हैं|मेरी मदद करिए|मेरी मदद करें)$/.test(q))return 'help';
  return null;
 }
-const gradeWords={'one':'1','first':'1','two':'2','second':'2','three':'3','third':'3','four':'4','fourth':'4','five':'5','fifth':'5','six':'6','sixth':'6','seven':'7','seventh':'7','eight':'8','eighth':'8','nine':'9','ninth':'9','ten':'10','tenth':'10','eleven':'11','eleventh':'11','twelve':'12','twelfth':'12','एक':'1','पहली':'1','दो':'2','दूसरी':'2','तीन':'3','तीसरी':'3','चार':'4','चौथी':'4','पांच':'5','पाँच':'5','पांचवीं':'5','पाँचवीं':'5','छह':'6','छठी':'6','सात':'7','सातवीं':'7','आठ':'8','आठवीं':'8','नौ':'9','नौवीं':'9','दस':'10','दसवीं':'10','ग्यारह':'11','ग्यारहवीं':'11','बारह':'12','बारहवीं':'12','वन':'1','टू':'2','थ्री':'3','फोर':'4','फाइव':'5','सिक्स':'6','सेवन':'7','एट':'8','नाइन':'9','टेन':'10','इलेवन':'11','ट्वेल्व':'12'};
+const gradeWords={'i':'1','ii':'2','iii':'3','iv':'4','v':'5','vi':'6','vii':'7','viii':'8','ix':'9','x':'10','xi':'11','xii':'12','paanch':'5','panch':'5','paanchvi':'5','panchvi':'5','panchvin':'5','paanchwin':'5','paanchvee':'5','panchvee':'5','panchmi':'5','पांचवी':'5','पाँचवी':'5','पंचमी':'5','फिफ्थ':'5','फिफ्ट':'5','फिफ्थ्':'5','fiveth':'5','one':'1','first':'1','two':'2','second':'2','three':'3','third':'3','four':'4','fourth':'4','five':'5','fifth':'5','six':'6','sixth':'6','seven':'7','seventh':'7','eight':'8','eighth':'8','nine':'9','ninth':'9','ten':'10','tenth':'10','eleven':'11','eleventh':'11','twelve':'12','twelfth':'12','एक':'1','पहली':'1','दो':'2','दूसरी':'2','तीन':'3','तीसरी':'3','चार':'4','चौथी':'4','पांच':'5','पाँच':'5','पांचवीं':'5','पाँचवीं':'5','छह':'6','छठी':'6','सात':'7','सातवीं':'7','आठ':'8','आठवीं':'8','नौ':'9','नौवीं':'9','दस':'10','दसवीं':'10','ग्यारह':'11','ग्यारहवीं':'11','बारह':'12','बारहवीं':'12','वन':'1','टू':'2','थ्री':'3','फोर':'4','फाइव':'5','सिक्स':'6','सेवन':'7','एट':'8','नाइन':'9','टेन':'10','इलेवन':'11','ट्वेल्व':'12'};
 function extractGrade(n,allowBare=false){
  const cleaned=n.replace(/[०-९]/g,x=>String('०१२३४५६७८९'.indexOf(x)));
  if(/(?:^| )nursery(?: |$)|नर्सरी/.test(cleaned))return 'Nursery';
  if(/(?:^| )lkg(?: |$)|एल के जी|एलकेजी/.test(cleaned))return 'LKG';
  if(/(?:^| )ukg(?: |$)|यू के जी|यूकेजी/.test(cleaned))return 'UKG';
  if(/(?:^| )kg(?: |$)|के जी|केजी/.test(cleaned))return 'KG';
- const token='(?:[1-9]|1[0-2])(?:st|nd|rd|th)?|'+Object.keys(gradeWords).join('|');
- const m=cleaned.match(new RegExp('(?:^| )(?:class|grade|कक्षा|क्लास) ('+token+')(?: |$)'))||cleaned.match(new RegExp('(?:^| )('+token+') (?:class|grade|कक्षा|क्लास)(?: |$)'))||(allowBare?cleaned.match(new RegExp('^(?:ji |जी )?('+token+')(?: ji| जी| mein| में)?$')):null);
+ const token='(?:1[0-2]|[1-9])(?:st|nd|rd|th)?|'+Object.keys(gradeWords).join('|');
+ const m=cleaned.match(new RegExp('(?:^| )(?:class|grade|standard|std|कक्षा|क्लास|स्टैंडर्ड) ('+token+')(?: |$)'))||cleaned.match(new RegExp('(?:^| )('+token+') (?:class|grade|standard|std|कक्षा|क्लास|स्टैंडर्ड)(?: |$)'))||cleaned.match(new RegExp('(?:admission|admissions|admit|enrolment|enrollment|enrol|enroll|join|एडमिशन|दाखिला|प्रवेश)(?: [a-z]+){0,4} (?:in|to|for|into|में) ('+token+')(?: |$)'))||(allowBare?cleaned.match(new RegExp('^(?:ji |जी )?('+token+')(?: ji| जी| mein| में)?$')):null);
  if(!m)return '';
  const number=gradeWords[m[1]]||m[1].replace(/(?:st|nd|rd|th)$/,'');return 'Class '+number;
 }
@@ -129,14 +131,15 @@ function retrieveMeaning(q){
  return best[0].id;
 }
 function route(q, prior=category){
- const n=norm(q), has=p=>p.test(n);
+ const n=norm(q).replace(/\badd mission\b/g,'admission').replace(/\bad mission\b/g,'admission').replace(/\bclass (?:the )?fifth\b/g,'class fifth'), has=p=>p.test(n);
+ const admissionIntent=has(/\badmissions?\b|\badmit\b|\benroll(?:ment)?\b|\benrol(?:ment)?\b|एडमिशन|एडमिशन|दाखिला|दाख़िला|दाखिले|प्रवेश|admis+ion|\b(?:join|get into) (?:your |the )?(?:school|class|grade|standard)|\b(?:take|get|seek) admission/);
  const social=smallTalk(n);if(social)return {category:prior,topic:'Conversation',reply:social};
  if(has(/accident|emergency|missing child|fire|बेहोश|दुर्घटना|आपातकाल|आग लगी/))return {category:prior,topic:'Urgent school administration',reply:'urgent'};
  if(has(/complaint|shikayat|शिकायत|bullying|मारपीट|report card|attendance|\bmarks\b|result of my|my (?:son|daughter|child).*result|मेरे बच्चे.*रिजल्ट|उपस्थिति|हाजिरी|बकाया फीस|password|bus location|बस कहाँ/))return {category:prior==='NEW_PARENT'?'NEW_PARENT':prior==='EXISTING_PARENT'||has(/my child|my son|my daughter|मेरे बच्चे|मेरा बेटा|मेरी बेटी/)?'EXISTING_PARENT':'UNCLASSIFIED',topic:'School administration',reply:'human'};
- if(has(/vacancy|vacancies|\bjob\b|naukri|नौकरी|भर्ती|career|resume/))return {category:'OTHER',topic:'HR',reply:'human'};
+ if(!admissionIntent&&!has(/\bseats?\b|सीट|class [0-9]|grade [0-9]/)&&has(/vacancy|vacancies|\bjob\b|naukri|नौकरी|भर्ती|career|resume/))return {category:'OTHER',topic:'HR',reply:'human'};
  if(has(/supplier|vendor|invoice|सप्लायर|quotation/))return {category:'OTHER',topic:'Procurement',reply:'human'};
  if(has(/accounts department|account office|लेखा विभाग/))return {category:'OTHER',topic:'Accounts',reply:'human'};
- if(has(/admission|campus visit|campus tour|दाखिला|दाख़िला|एडमिशन|प्रवेश|enrolment|enrollment|नर्सरी की फीस/))prior='NEW_PARENT';
+ if(admissionIntent||has(/campus visit|campus tour|नर्सरी की फीस/))prior='NEW_PARENT';
  else if(has(/existing parent|studies here|already studying|padhta hai|padhti hai|पढ़ता है|पढ़ती है/))prior='EXISTING_PARENT';
  if(has(/principal|प्रिंसिपल|holiday|छुट्टी|chhutti|bus route|बस रूट|bus timing/))return {category:prior,topic:has(/bus|बस/)?'Transport':'School administration',reply:'human'};
  if(has(/school timings?|school hours|school kitne baje|स्कूल का समय|स्कूल कितने बजे/))return {category:prior,topic:'School timings',id:'FAQ-081'};
@@ -148,7 +151,11 @@ function route(q, prior=category){
   if(lastIntent==='FAQ-061'||lastIntent==='FAQ-062'||lastIntent==='FAQ-063'||lastIntent==='gradeFee')return grade==='Nursery'?resolve('FAQ-061'):grade==='Class 1'?resolve('FAQ-062'):grade?{category:'NEW_PARENT',topic:'Class-specific fees',reply:'gradeFee'}:resolve('FAQ-063');
  }
  if(/^(?:and |aur |और )?(?:when|kab|कब|time|timings|समय|किस समय)$/.test(n)&&['FAQ-191','FAQ-192','FAQ-193','FAQ-194'].includes(lastIntent))return resolve('FAQ-194');
- const mentioned=extractGrade(n,awaitingGrade&&prior==='NEW_PARENT');
+ const mentioned=extractGrade(n,prior==='NEW_PARENT');
+ if(prior==='NEW_PARENT'&&has(/\b(?:not|no) (?:class|grade|standard)\b|नहीं.*(?:कक्षा|क्लास)/)&&!mentioned)return {category:prior,topic:'Class clarification',reply:'gradeUnclear'};
+ if(prior==='NEW_PARENT'&&has(/(?:what|which|how|tell|bata|क्या|कैसे|बताइए|कौन).*(?:process|procedure|apply|register|form|प्रक्रिया|फॉर्म)|^(?:process|procedure|how to apply|how do we proceed|kaise hoga|kaise kare|प्रक्रिया|कैसे होगा)(?: ji)?$/))return {...resolve('FAQ-041'),...(mentioned?{grade:mentioned}:{})};
+ if(prior==='NEW_PARENT'&&has(/(?:required|need|needed|what|which|kaun|kya|क्या|कौन).*(?:documents?|papers?|दस्तावेज़?|कागज़?)|^(?:documents?|papers?|कागज़?|दस्तावेज़?)(?: needed|required| chahiye| चाहिए)?$/))return {...resolve('FAQ-051'),...(mentioned?{grade:mentioned}:{})};
+ if(prior==='NEW_PARENT'&&has(/(?:vacancy|seats?|सीट|सीटें).*(?:available|availability|left|vacant|hai|है|खाली|मिलेगी)|(?:can|could|possible|chances|chance).*(?:admit|admission)|^(?:is there a seat|any seats|seat availability)$/))return {...resolve((mentioned||grade)==='Nursery'?'FAQ-026':'FAQ-027'),...(mentioned?{grade:mentioned}:{})};
  if(prior==='NEW_PARENT'&&mentioned&&awaitingGrade&&lastIntent==='FAQ-063'&&!has(/admission|process|visit|bus|transport|एडमिशन|विजिट|बस/)){
   if(mentioned==='Nursery')return {...resolve('FAQ-061'),grade:mentioned};if(mentioned==='Class 1')return {...resolve('FAQ-062'),grade:mentioned};return {category:prior,topic:'Class-specific fees',reply:'gradeFee',grade:mentioned};
  }
@@ -162,14 +169,14 @@ function route(q, prior=category){
  const exact=bank.filter(r=>Object.values(r.variants).flat().some(v=>norm(v)===n));
  if(exact.length===1)return {...resolve(exact[0].id),...(prior==='NEW_PARENT'&&mentioned?{grade:mentioned}:{})};
  const id=knownIntent(n);if(id)return {...resolve(id),...(prior==='NEW_PARENT'&&mentioned?{grade:mentioned}:{})};
- if(prior==='NEW_PARENT'&&mentioned&&(awaitingGrade||has(/admission|एडमिशन|दाखिला|प्रवेश/)))return {category:prior,topic:'Admission class',reply:'admissionOptions',grade:mentioned};
+ if(prior==='NEW_PARENT'&&mentioned&&(awaitingGrade||admissionIntent||!isFee))return {category:prior,topic:'Admission class',reply:'admissionOptions',grade:mentioned};
 
  if(has(/(?:school|campus|aapke school|आपके स्कूल).*(?:facilities|सुविधा|फैसिलिटी)|(?:facilities|सुविधा|फैसिलिटी).*(?:school|campus|स्कूल)|^facilities(?: kya hai)?$|^kya kya facilities/)&&prior!=='OTHER'&&prior!=='EXISTING_PARENT')return {category:prior,topic:'School facilities',reply:'facilities'};
  const key=core(n);
  if(key.split(' ').length>=2){const matches=bank.filter(r=>Object.values(r.variants).flat().some(v=>core(v)===key));if(matches.length===1)return resolve(matches[0].id)}
 
  const semantic=retrieveMeaning(n);if(semantic)return resolve(semantic);
- if(prior==='NEW_PARENT'&&has(/admissions?|एडमिशन|दाखिला|दाख़िला|प्रवेश|enrolment|enrollment/))return {category:prior,topic:'New admission',reply:'admissionStart'};
+ if(prior==='NEW_PARENT'&&admissionIntent)return {category:prior,topic:'New admission',reply:grade?'clarifyAdmission':'admissionStart'};
  return {category:prior,topic:'Clarification',reply:'clarify'};
 }
 function guessLanguage(q){if(/[\u0900-\u097f]/.test(q)||/\b(?:hai|hain|hoon|hun|lena|chahiye|mujhe|aap|kaise|kitna|kitni|kitne|kahan|kidhar|karwana|batao|bataiye|kya|kab|shukriya|dhanyavad|mein)\b/i.test(q))return 'hi';if(/[a-z]/i.test(q))return 'en';return autoLang}
@@ -177,7 +184,7 @@ const suffix=()=> $('lang').value==='auto'?autoLang:$('lang').value==='en'?'en':
 function recognitionLanguage(){const choice=$('speechLang').value;return ['en-IN','hi-IN'].includes(choice)?choice:$('lang').value==='hi'?'hi-IN':'en-IN'}
 function showInputLanguage(){ $('recognitionInfo').textContent='Microphone: '+(recognitionLanguage()==='hi-IN'?'Hindi (India)':'English / Roman Hinglish (India)')+' · Replies: '+($('lang').value==='auto'?'Auto ('+autoLang+')':$('lang').value); }
 
-function stop(){epoch++; if(rec){try{rec.abort()}catch{}rec=null}if(audio){audio.pause();audio=null}if(window.speechSynthesis)window.speechSynthesis.cancel();speaking=false;$('stop').disabled=true;$('mic').disabled=false}
+function stop(){epoch++;if(speechTimer!==null){clearTimeout(speechTimer);speechTimer=null} if(rec){try{rec.abort()}catch{}rec=null}if(audio){audio.pause();audio=null}if(window.speechSynthesis)window.speechSynthesis.cancel();speaking=false;$('stop').disabled=true;$('mic').disabled=false}
 function output(text,id,silent=false){stop();$('reply').textContent=text;$('state').textContent='Aarohi';if(silent||!$('speak').checked){$('voiceStatus').textContent=silent?'Repeated clarification not spoken.':'Spoken replies are off.';return}const token=epoch;
  const finish=(error)=>{if(token===epoch){$('voiceStatus').textContent=error?'Audio could not play. Tap Replay answer, or Test voice.':'Voice playback completed.';speaking=false;$('mic').disabled=false;$('stop').disabled=true;audio=null}};
  const src=clips.get(id+'_'+suffix());speaking=true;$('mic').disabled=true;$('stop').disabled=false;
@@ -194,8 +201,16 @@ function selectSpeech(hypotheses){
  const actionable=x=>x.d.id||!['clarify','low'].includes(x.d.reply);
  const first=choices[0];const recognized=choices.filter(actionable);
  // Strong top result stands; low/unknown confidence plus contradictory results should clarify.
- const unique=new Set(recognized.map(x=>x.d.id||x.d.reply));
+ const key=x=>(x.d.id||x.d.reply)+(x.d.grade?'|'+x.d.grade:'');
+ const specific=x=>Boolean(x.d.grade||x.d.id||!['admissionStart','clarifyAdmission','help','hello'].includes(x.d.reply));
+ const informative=recognized.filter(specific);
+ const unique=new Set((informative.length?informative:recognized).map(key));
+ // Full admission plus class beats a truncated admission-only hypothesis.
+ const gradeChoices=informative.filter(x=>x.d.grade);
+ if(new Set(gradeChoices.map(x=>x.d.grade)).size>1 && !(first.confidence>=.8&&first.d.grade))return {q:first.q,d:{category:'NEW_PARENT',topic:'Class clarification',reply:'gradeUnclear'},note:'Different class numbers recognized; please confirm'};
  if(unique.size>1 && (!(first.confidence>=.8)||!actionable(first)))return {q:first.q,d:{category,topic:'Speech ambiguous',reply:'low'},note:'Different interpretations; check the transcript'};
+ if(actionable(first)&&specific(first))return {...first,note:'Recognized'};
+ if(unique.size===1&&informative.length)return {...informative[0],note:'Matched a more complete transcript'};
  if(actionable(first))return {...first,note:'Recognized'};
  if(unique.size===1&&recognized.length)return {...recognized[0],note:'Matched an alternative transcript'};
  return {q:first.q,d:{category,topic:'Speech unclear',reply:'low'},note:'No matching question; edit the transcript'};
@@ -204,9 +219,9 @@ function renderAnswer(q,d,spoken=false,note=''){
  if($('lang').value==='auto'){autoLang=guessLanguage(q);showInputLanguage()}
  $('heard').textContent=spoken?'Heard: '+q+(note?' · '+note:''):'';
  if(spoken)$('question').value=q;
- category=d.category;if(d.grade)grade=d.grade;awaitingGrade=d.reply==='admissionStart'||d.id==='FAQ-063'||(awaitingGrade&&!d.grade&&d.reply!=='bye');if(d.reply==='bye'){awaitingGrade=false;grade=''};$('category').textContent=labels[category]+' · '+d.topic;
+ category=d.category;if(d.grade)grade=d.grade;awaitingGrade=d.reply==='admissionStart'||d.reply==='gradeUnclear'||d.id==='FAQ-063'||(awaitingGrade&&!d.grade&&d.reply!=='bye');if(d.reply==='bye'){awaitingGrade=false;grade=''};$('category').textContent=labels[category]+' · '+d.topic;
  const r=bank.find(r=>r.id===d.id);
- const unmatched=spoken&&['low','clarify'].includes(d.reply);const text=r?.answer?.[suffix()]||texts[unmatched?'repeatHelp':d.reply||'clarify'][suffix()==='en'?0:1];lastAnswer={text,id:r?.id||d.reply};if(r||d.reply==='gradeFee')lastIntent=lastAnswer.id;else if(d.reply==='admissionStart'||d.reply==='bye'||d.reply==='admissionOptions')lastIntent='';output(text,lastAnswer.id);lastUnmatched=unmatched;
+ const unmatched=spoken&&['low','clarify'].includes(d.reply);let text=r?.answer?.[suffix()]||texts[unmatched?'repeatHelp':d.reply||'clarify'][suffix()==='en'?0:1];if(d.reply==='admissionOptions'&&d.grade){const g=d.grade,hi=g.replace('Class ','कक्षा ').replace('Nursery','नर्सरी').replace('LKG','एलकेजी').replace('UKG','यूकेजी').replace('KG','केजी');text=suffix()==='en'?'Certainly, an enquiry for '+g+'. Would you like the admission process, fees, or a campus visit?':'जी, '+hi+' के लिए एडमिशन की जानकारी चाहिए। आप एडमिशन प्रक्रिया, फीस या स्कूल विजिट में से क्या जानना चाहेंगे?';}if(d.reply==='gradeFee'&&grade){const g=grade,hi=g.replace('Class ','कक्षा ').replace('Nursery','नर्सरी');text=suffix()==='en'?'For '+g+', the exact fee needs counselor confirmation. Would you like a campus visit or callback?':'जी, '+hi+' की सही फीस काउंसलर से कन्फर्म होगी। स्कूल विजिट या कॉलबैक चाहेंगे?';}lastAnswer={text,id:r?.id||d.reply};if(r||d.reply==='gradeFee')lastIntent=lastAnswer.id;else if(d.reply==='admissionStart'||d.reply==='bye'||d.reply==='admissionOptions')lastIntent='';output(text,lastAnswer.id);lastUnmatched=unmatched;
  if(spoken&&['low','clarify'].includes(d.reply)){$('state').textContent='Check what the microphone heard';$('speechHint').textContent='Change microphone language below, or correct the text and press Ask.'}else $('speechHint').textContent='';
 }
 function ask(q,confidence=1,spoken=false){if(!bank.length)return;if(spoken){const x=selectSpeech([{transcript:q,confidence}]);renderAnswer(x.q,x.d,true,x.note)}else renderAnswer(q,route(q));}
@@ -217,7 +232,35 @@ $('voiceTest').onclick=()=>output(texts.hello[suffix()==='en'?0:1],'hello');
 $('stop').onclick=()=>{stop();$('state').textContent='Stopped'};
 $('reset').onclick=()=>{stop();category='UNCLASSIFIED';grade='';awaitingGrade=false;lastUnmatched=false;lastAnswer=null;lastIntent='';autoLang='en';$('category').textContent='';$('heard').textContent='';$('question').value='';$('preview').textContent='';$('reply').textContent=texts.welcome[suffix()==='en'?0:1];$('state').textContent='Ready';$('speechHint').textContent=''};
 $('lang').onchange=showInputLanguage;$('speechLang').onchange=showInputLanguage;
-$('mic').onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR||!window.isSecureContext){$('state').textContent='Speech recognition unavailable. Type a question instead.';return}if(rec||speaking)return;const r=new SR();rec=r;r.lang=recognitionLanguage();r.interimResults=true;r.maxAlternatives=5;r.continuous=false;const token=++epoch;$('mic').disabled=true;$('stop').disabled=false;$('state').textContent='Listening ('+r.lang+')…';$('heard').textContent='Speak now…';$('speechHint').textContent='';let gotFinal=false;r.onresult=e=>{if(token!==epoch||speaking)return;const result=e.results[e.resultIndex||0];if(!result.isFinal){$('heard').textContent='Listening: '+result[0].transcript;return}gotFinal=true;const x=selectSpeech(Array.from(result));renderAnswer(x.q,x.d,true,x.note)};r.onerror=e=>{if(token===epoch){rec=null;$('state').textContent='Microphone: '+(e?.error||'unavailable')+'. Type a question instead.';$('mic').disabled=false;$('stop').disabled=true}};r.onend=()=>{if(token===epoch){rec=null;$('mic').disabled=false;$('stop').disabled=true;if(!gotFinal&&$('state').textContent.startsWith('Listening')){$('state').textContent='No final speech transcript';$('speechHint').textContent='Speak a short sentence, change microphone language, or type your question.'}}};try{r.start()}catch{r.onerror()}};
+// Wait for the full spoken turn, including a short pause between "admission" and the class.
+// The browser recognizer supplies final segments; all of them are combined before routing.
+const SPEECH_PAUSE_MS=1200;
+function joinHypotheses(results){
+ const finals=Array.from(results||[]).filter(x=>x.isFinal&&x.length);
+ if(!finals.length)return [];
+ const compose=(change=-1,alt=0)=>{const a=finals.map((r,i)=>r[i===change?alt:0]||r[0]);return {transcript:a.map(x=>x.transcript.trim()).join(' '),confidence:Math.min(...a.map(x=>Number.isFinite(x.confidence)?x.confidence:0))}};
+ const list=[compose()];for(let i=finals.length-1;i>=0&&list.length<5;i--)for(let j=1;j<finals[i].length&&list.length<5;j++)list.push(compose(i,j));
+ return list;
+}
+$('mic').onclick=()=>{
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR||!window.isSecureContext){$('state').textContent='Speech recognition unavailable. Type a question instead.';return}
+ if(rec||speaking)return;const r=new SR();rec=r;r.lang=recognitionLanguage();r.interimResults=true;r.maxAlternatives=5;r.continuous=true;
+ const token=++epoch;$('mic').disabled=true;$('stop').disabled=false;$('state').textContent='Listening ('+r.lang+')…';$('heard').textContent='Speak now…';$('speechHint').textContent='';
+ let hypotheses=[],finished=false;
+ const finishTurn=()=>{if(token!==epoch||finished||speaking)return;finished=true;if(speechTimer!==null){clearTimeout(speechTimer);speechTimer=null}if(!hypotheses.length){rec=null;$('mic').disabled=false;$('stop').disabled=true;$('state').textContent='No final speech transcript';$('speechHint').textContent='Please say the full question, or type it.';return}const x=selectSpeech(hypotheses);renderAnswer(x.q,x.d,true,x.note)};
+ const schedule=()=>{if(speechTimer!==null)clearTimeout(speechTimer);speechTimer=setTimeout(finishTurn,SPEECH_PAUSE_MS)};
+ r.onresult=e=>{if(token!==epoch||speaking||finished)return;
+   hypotheses=joinHypotheses(e.results);const interim=Array.from(e.results||[]).filter(x=>!x.isFinal).map(x=>x[0]?.transcript||'').join(' ');
+   $('heard').textContent='Heard so far: '+[hypotheses[0]?.transcript||'',interim].filter(Boolean).join(' ');
+   if(speechTimer!==null){clearTimeout(speechTimer);speechTimer=null}
+   if(interim){$('state').textContent='Listening — continue your question…';return}
+   if(hypotheses.length){$('state').textContent='Understanding your full question…';schedule()}
+ };
+ r.onerror=e=>{if(token!==epoch||finished)return;if(hypotheses.length){schedule();return}finished=true;rec=null;$('state').textContent='Microphone: '+(e?.error||'unavailable')+'. Type a question instead.';$('mic').disabled=false;$('stop').disabled=true};
+ r.onend=()=>{if(token!==epoch||finished)return;if(hypotheses.length){$('state').textContent='Understanding your full question…';if(speechTimer===null)schedule()}else finishTurn()};
+ try{r.start()}catch{r.onerror()}
+};
 $('visit').onclick=()=>{$('preview').textContent='Demo only: Admissions would check an available slot and obtain consent before confirming a visit.'};$('callback').onclick=()=>{$('preview').textContent='Demo only: A counselor callback would require consent and a verified contact number.'};
 $('pack').onchange=async()=>{const f=$('pack').files[0];if(!f||f.size>25e6)return;try{const t=await f.text(),start=t.indexOf('const db=');if(start<0)throw Error();const end=t.indexOf(';\nconst norm=',start);if(end<0)throw Error();const p=JSON.parse(t.slice(start+9,end));if(p.demo!==true)throw Error();const next=new Map(),valid=s=>typeof s==='string'&&s.length<500000&&/^data:audio\/mpeg;base64,[A-Za-z0-9+/=]+$/.test(s);for(const r of p.records||[]){const known=bank.find(x=>x.id===r.id);for(const l of ['en','hi'])if(known&&known.answer[l]===r.demoAnswer?.[l]&&valid(r[l]))next.set(r.id+'_'+l,r[l])}clips=next;$('packStatus').textContent=clips.size+' matching local FAQ recordings loaded (not uploaded).'}catch{$('packStatus').textContent='Pack not recognized. Browser voice remains available.'}};
-fetch('faq.json',{credentials:'omit'}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(d=>{if(!d.fictional||d.records.length!==200)throw Error();bank=d.records;showInputLanguage();$('state').textContent='Ready · 200 fictional FAQs · v3.8'}).catch(()=>{$('state').textContent='Knowledge bank unavailable. Please reload.'});
+fetch('faq.json?v=3.9',{credentials:'omit'}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(d=>{if(!d.fictional||d.records.length!==200)throw Error();bank=d.records;showInputLanguage();$('state').textContent='Ready · 200 fictional FAQs · v3.9'}).catch(()=>{$('state').textContent='Knowledge bank unavailable. Please reload.'});
