@@ -65,3 +65,8 @@ Model: `gemini-3.5-flash-lite`. The first controlled 25-scenario run completed 2
 - The prompt now explicitly instructs Aarohi to identify and carry forward the parent's latest confirmed class in relevant follow-ups.
 
 These are preliminary automated results, not production approval. Re-run the quota-limited scenarios when the provider quota permits, then manually review all response transcripts. No live deployment has been made.
+
+
+## Quota-safe retry
+
+The six scenarios that returned HTTP 429 in the first run are isolated in `scripts/retry-admission-errors.mjs`. The retry runner spaces calls by 13 seconds and waits 65 seconds before retrying a 429 (up to two retries per scenario). It does not repeat the 19 scenarios that already returned a response. Trigger it with a feature-branch commit message containing `[admission-retry]`. Provider quota can still prevent completion; no quota is bypassed.
