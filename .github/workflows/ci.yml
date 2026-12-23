@@ -1,0 +1,44 @@
+name: Aarohi CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, feature/aarohi-personal-intelligence]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GEMINI_MODEL: gemini-3.5-flash-lite
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check server syntax
+        run: npm run check && node --check scripts/admission-eval.mjs && node --check scripts/retry-admission-errors.mjs && node --check scripts/recheck-class-context.mjs
+      - name: Report Gemini secret availability
+        shell: bash
+        run: |
+          if [ -n "$GEMINI_API_KEY" ]; then
+            echo "Gemini API secret is configured; provider smoke test will run."
+          else
+            echo "Gemini API secret is missing; provider smoke test will be skipped."
+          fi
+      - name: Run automated smoke tests and optional live Gemini check
+        run: npm test
+      - name: Run 25 admission conversation scenarios
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[admission-eval]')
+        run: npm run test:admission
+
+      - name: Run focused admission behaviour rechecks
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[admission-retry]')
+        run: node scripts/retry-admission-errors.mjs
+
+      - name: Verify Class 5 context is not requested twice
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[admission-context]')
+        run: node scripts/recheck-class-context.mjs
