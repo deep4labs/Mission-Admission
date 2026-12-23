@@ -8,6 +8,7 @@ from fastapi import FastAPI,WebSocket,WebSocketDisconnect
 from adapters import PlaybackSession
 from failover import Router
 from bridge import route, norm, language, PACK, audio
+from reception import ReceptionSession
 from recognition import Segmenter,Disabled,Sarvam,WhisperLocal,Transcript
 MAX_CALL_SECONDS=120
 MAX_TURNS=8
@@ -66,14 +67,14 @@ def create_app(enabled=False,router=None,accounts=None,token='',recognizer=None)
         f=ROOT/'stt_result.json'
         return json.loads(f.read_text()) if f.exists() else {'state':'pending' if (os.environ.get('STT_BENCHMARK')=='true' or os.environ.get('SARVAM_BENCHMARK')=='true') else 'disabled'}
     @app.get('/healthz')
-    async def health():return {'ok':True,'service':'Aarohi Phase 3.1','live_enabled':enabled,'mode':'fictional-school-demo','audio_assets_present':sum((ROOT/'telephone'/f'{k}.pcm').is_file() for k in PACK),'audio_assets_expected':len(PACK),'audio_assets_verified':VERIFIED_AUDIO}
+    async def health():return {'ok':True,'service':'Aarohi Phase 3.1','live_enabled':enabled,'mode':'fictional-school-demo','routing_version':'pilot-three-category-v1','routing_categories':['NEW_PARENT','EXISTING_PARENT','OTHER'],'routing_live':False,'audio_assets_present':sum((ROOT/'telephone'/f'{k}.pcm').is_file() for k in PACK),'audio_assets_expected':len(PACK),'audio_assets_verified':VERIFIED_AUDIO}
     @app.websocket('/media/{provider}')
     async def media(ws:WebSocket,provider:str):
         if not enabled or provider not in ('exotel','plivo') or not accounts.get(provider) or len(token)<32 or not router.admit(provider) or limit.locked():
             await ws.close(code=1008);return
         async with limit:
             await ws.accept()
-            seg=Segmenter();lang='en';session=None;turns=0;closing=False;deadline=0
+            reception=ReceptionSession();seg=Segmenter();lang='en';session=None;turns=0;closing=False;deadline=0
             async def speak(clip):
                 nonlocal deadline
                 for item in session.speak(clip,uuid.uuid4().hex):await ws.send_json(item)
@@ -104,7 +105,7 @@ def create_app(enabled=False,router=None,accounts=None,token='',recognizer=None)
                         utterance=seg.push(frame)
                         if utterance is None:continue
                         turns+=1
-                        try:t=await asyncio.wait_for(recognizer.recognize(utterance),15);clip,lang=select_clip(t,lang)
+                        try:t=await asyncio.wait_for(recognizer.recognize(utterance),15);decision=reception.decide(t.text,t.language,t.confidence);clip,lang=decision.clip_id,decision.language
                         except Exception:clip='refer_'+('en' if lang=='en' else 'hi');closing=True
                         if turns>=MAX_TURNS:clip='bye_'+('en' if lang=='en' else 'hi')
                         closing=closing or clip.startswith('bye_')
