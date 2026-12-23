@@ -22,7 +22,7 @@ async function send(t,mode='text'){
 $('form').onsubmit=e=>{e.preventDefault();const t=$('msg').value.trim();if(!t)return;$('msg').value='';send(t)};
 $('mic').onclick=()=>{if('speechSynthesis'in window)speechSynthesis.cancel();const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){$('status').textContent='Speech recognition unavailable; use text.';return}const r=new R();r.lang=$('lang').value;r.onspeechstart=()=>speechSynthesis.cancel();r.onresult=e=>send(e.results[0][0].transcript,'voice');r.onerror=e=>$('status').textContent=e.error==='no-speech'?'No speech detected. Please try again or type your question.':e.error;r.start()};
 $('stop').onclick=()=>speechSynthesis.cancel();
-$('clear').onclick=()=>{history=[];localStorage.removeItem(storageKey);render();$('status').textContent='Conversation memory cleared on this browser.';speechSynthesis?.cancel?.()};
+$('clear').onclick=()=>{history=[];localStorage.removeItem(storageKey);render();$('status').textContent='Conversation memory cleared on this browser.';if('speechSynthesis' in window)speechSynthesis.cancel()};
 </script></html>`;
 
 const server=http.createServer(async(req,res)=>{
