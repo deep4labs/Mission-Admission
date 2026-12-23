@@ -91,3 +91,5 @@ A focused regression check now verifies that after a parent states Class 5, Aaro
 - The latest CI also validates server and evaluator syntax and runs the existing five automated checks plus the live Gemini provider smoke test.
 
 These are model-response tests against a closely aligned evaluation prompt, not yet a complete end-to-end test of the deployed Render API. The 25-scenario results are still automated heuristic checks; human review and the Render live endpoint test remain before release.
+
+Final Class 5 duplicate-question regression: 1/1 heuristic PASS. The response explicitly retained Class 5 and did not ask the parent to restate the class. Latest branch CI checks passed after the prompt change.
