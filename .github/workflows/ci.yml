@@ -21,5 +21,13 @@ jobs:
           node-version: 20
       - name: Check server syntax
         run: npm run check
-      - name: Run automated smoke tests
+      - name: Report Gemini secret availability
+        shell: bash
+        run: |
+          if [ -n "$GEMINI_API_KEY" ]; then
+            echo "Gemini API secret is configured; provider smoke test will run."
+          else
+            echo "Gemini API secret is missing; provider smoke test will be skipped."
+          fi
+      - name: Run automated smoke tests and optional live Gemini check
         run: npm test
