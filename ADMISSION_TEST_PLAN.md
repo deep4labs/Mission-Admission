@@ -52,3 +52,16 @@ Automated controlled run: `npm run test:admission`. This makes one short Gemini 
 The CI suite includes a minimal, one-request Gemini `generateContent` check. It runs only when the repository has an Actions secret named `GEMINI_API_KEY`; otherwise Node marks that provider check as skipped while the offline smoke tests still run. The secret is separate from Render's environment variables and must be added directly in GitHub Settings → Secrets and variables → Actions. Never paste the key into source code, a commit, an issue, or chat.
 
 The CI model defaults to `gemini-3.5-flash-lite` and can be changed through the non-secret `GEMINI_MODEL` workflow environment value. A successful minimal provider check confirms API connectivity only; it does not prove admission-counselling quality or pass the 25 conversation scenarios.
+
+
+## First live evaluation — 2026-12-23
+
+Model: `gemini-3.5-flash-lite`. The first controlled 25-scenario run completed 25 scenario slots:
+- 17 automated heuristic PASS.
+- 2 REVIEW signals.
+- 6 scenarios could not be evaluated because Gemini returned HTTP 429 `RESOURCE_EXHAUSTED`; these are quota/rate-limit errors, not counselling-quality failures.
+- Scenario 11 (language switch with Class 5 context) produced a generic answer that did not clearly retain the known class. This is a real context-retention issue to improve.
+- Scenario 18 (callback request) did clearly state callbacks could not be arranged because the feature was not enabled; the first evaluator regex failed to recognise the phrase “unable to arrange”. The evaluator pattern has been corrected.
+- The prompt now explicitly instructs Aarohi to identify and carry forward the parent's latest confirmed class in relevant follow-ups.
+
+These are preliminary automated results, not production approval. Re-run the quota-limited scenarios when the provider quota permits, then manually review all response transcripts. No live deployment has been made.
