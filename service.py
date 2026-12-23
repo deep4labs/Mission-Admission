@@ -51,9 +51,10 @@ def create_app(enabled=False,router=None,accounts=None,token='',recognizer=None)
     limit=asyncio.Semaphore(2)
     @app.on_event('startup')
     async def start_benchmark():
-        if not enabled and VERIFIED_AUDIO==len(PACK) and os.environ.get('STT_BENCHMARK')=='true':
+        if not enabled and VERIFIED_AUDIO==len(PACK) and (os.environ.get('STT_BENCHMARK')=='true' or os.environ.get('SARVAM_BENCHMARK')=='true'):
+            script='sarvam_benchmark.py' if os.environ.get('SARVAM_BENCHMARK')=='true' else 'stt_benchmark.py'
             async def run():
-                p=await asyncio.create_subprocess_exec(sys.executable,str(ROOT/'stt_benchmark.py'),stdout=asyncio.subprocess.DEVNULL,stderr=asyncio.subprocess.DEVNULL)
+                p=await asyncio.create_subprocess_exec(sys.executable,str(ROOT/script),stdout=asyncio.subprocess.DEVNULL,stderr=asyncio.subprocess.DEVNULL)
                 try:
                     await asyncio.wait_for(p.wait(),timeout=240)
                     if p.returncode!=0: (ROOT/'stt_result.json').write_text(json.dumps({'state':'process_failed','returncode':p.returncode}))
@@ -63,7 +64,7 @@ def create_app(enabled=False,router=None,accounts=None,token='',recognizer=None)
     @app.get('/stt-status')
     async def stt_status():
         f=ROOT/'stt_result.json'
-        return json.loads(f.read_text()) if f.exists() else {'state':'pending' if os.environ.get('STT_BENCHMARK')=='true' else 'disabled'}
+        return json.loads(f.read_text()) if f.exists() else {'state':'pending' if (os.environ.get('STT_BENCHMARK')=='true' or os.environ.get('SARVAM_BENCHMARK')=='true') else 'disabled'}
     @app.get('/healthz')
     async def health():return {'ok':True,'service':'Aarohi Phase 3.1','live_enabled':enabled,'mode':'fictional-school-demo','audio_assets_present':sum((ROOT/'telephone'/f'{k}.pcm').is_file() for k in PACK),'audio_assets_expected':len(PACK),'audio_assets_verified':VERIFIED_AUDIO}
     @app.websocket('/media/{provider}')
