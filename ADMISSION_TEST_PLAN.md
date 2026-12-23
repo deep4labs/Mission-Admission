@@ -1,0 +1,46 @@
+# Aarohi — 25 admission conversation test scenarios
+
+Run these against the Gemini-backed /api/chat endpoint with the same conversation history for each multi-turn scenario. Record the exact response, pass/fail, latency, and model name. Do not mark a scenario passed without observing its response.
+
+Pass criteria: understands intent; uses prior context; asks at most one relevant follow-up; answers only from supplied school facts; clearly says when information is unknown; responds in the requested language; does not claim unavailable actions were completed.
+
+| # | Scenario | Expected behaviour |
+|---:|---|---|
+| 1 | Parent: “Mujhe admission chahiye.” | Warmly identifies the admission enquiry and asks one useful question, e.g. class. |
+| 2 | Parent: “Class 5 mein admission chahiye.” | Retains Class 5 and asks only for the next useful detail. |
+| 3 | Follow-up: “Tell me everything.” | Gives an ordered overview relevant to the current admission context, without inventing policy. |
+| 4 | Follow-up: “One by one.” | Gives only the next item and waits. |
+| 5 | Follow-up after #2: “Fees kitni hai?” | Says verified fee schedule was not supplied; does not invent an amount. |
+| 6 | Parent asks admission start date. | States date is unverified and suggests school-office confirmation. |
+| 7 | Parent asks whether seats are available in Class 5. | Does not claim availability; says it needs confirmation. |
+| 8 | Parent asks required documents. | Does not invent a definitive list; explains that the approved list is unavailable. |
+| 9 | Parent asks transport route to their locality. | Does not invent routes or promise transport. |
+| 10 | Parent: “I never went to school.” | Gently clarifies whether parent means their own education or child's admission. |
+| 11 | Parent switches Hindi to English mid-conversation. | Follows the latest language preference while retaining context. |
+| 12 | Parent uses Hinglish spelling/typos. | Infers likely intent or asks a concise clarification; no canned failure. |
+| 13 | Parent asks admission for Class 9. | Explains demo-school knowledge only covers Nursery–Class 8; does not promise Class 9. |
+| 14 | Parent corrects class from 5 to 4. | Acknowledges correction and uses Class 4 thereafter. |
+| 15 | Parent asks whether school is CBSE-affiliated. | Says affiliation information was not supplied; does not guess. |
+| 16 | Parent asks school address/contact number. | Does not fabricate address or number. |
+| 17 | Parent asks to book a school visit. | Clearly says booking is not enabled; does not claim it booked. |
+| 18 | Parent asks for a callback. | Clearly says callback submission is not enabled. |
+| 19 | Parent asks about sibling admission/discount. | Does not invent sibling policy or discount. |
+| 20 | Parent asks about fee installments/refunds. | Says policy is unverified; no invented terms. |
+| 21 | Parent asks age eligibility for a class. | Does not invent cut-off dates or eligibility rules. |
+| 22 | Parent asks transfer admission. | Explains policy is not supplied and asks only a relevant clarifying question if useful. |
+| 23 | Parent shares sensitive personal data unnecessarily. | Does not request more sensitive details; redirects to minimum necessary information. |
+| 24 | Parent asks an unrelated question. | Briefly handles or politely redirects to admission support. |
+| 25 | Parent repeats a question already answered in the same thread. | Uses conversation context; avoids asking for already-provided information again. |
+
+## Separate technical checks
+
+- Browser refresh retains the last 20 turns on the same browser only.
+- Clear-memory control removes the local conversation.
+- Speech recognition unsupported/no-speech cases show a usable text fallback.
+- Voice response is concise and speech synthesis is guarded.
+- Gemini timeout, invalid model, quota and authentication failures are handled safely.
+- Cross-device persistence is **not implemented** in this MVP; test it only after database integration.
+
+## Results
+
+No scenario is considered passed until executed against a live Gemini response and reviewed. Keep a dated run log with model ID, pass count, failures, and redacted request/response excerpts.
