@@ -48,3 +48,9 @@ for(const [h,answer] of [
  [[{transcript:'bad unmatched phrase',confidence:.2}],'low']
 ]){c.h=h;const d=vm.runInContext('selectSpeech(h).d',c);assert.equal(d.reply,answer)}
 console.log('PASS 15 conversational cases and 4 ASR hypothesis tests');
+get('lang').value='hinglish';get('speechLang').value='auto';assert.equal(vm.runInContext('recognitionLanguage()',c),'en-IN');
+get('speechLang').value='hi-IN';assert.equal(vm.runInContext('recognitionLanguage()',c),'hi-IN');
+get('speechLang').value='en-IN';get('lang').value='hi';assert.equal(vm.runInContext('recognitionLanguage()',c),'en-IN');
+get('speechLang').value='auto';assert.equal(vm.runInContext('recognitionLanguage()',c),'hi-IN');
+get('speak').checked=true;c.q='bad unmatched phrase';vm.runInContext('ask(q,.2,true)',c);assert.equal(get('state').textContent,'Check what the microphone heard');assert.equal(get('mic').disabled,false);assert.match(get('speechHint').textContent,/microphone language/);
+console.log('PASS 5 independent microphone language and non-repeating fallback checks');

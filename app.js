@@ -12,7 +12,7 @@ help:['Of course! Are you enquiring about a new admission, an existing student, 
 well:['Glad to hear that! How may I help you with the school?','यह सुनकर अच्छा लगा जी! बताइए, मैं स्कूल से जुड़ी किस जानकारी में मदद कर सकती हूँ?'],
 
 clarify:['I can help with admissions, fees, school facilities or timings. Please ask one of these questions.','जी, मैं एडमिशन, फीस, स्कूल की सुविधाओं या समय की जानकारी दे सकती हूँ। कृपया इनमें से कोई एक सवाल पूछें।'],
-low:['I didn’t catch that clearly. Please check the text below and ask again.','जी, आपकी आवाज़ साफ़ नहीं आई। नीचे लिखा सवाल देखकर दोबारा पूछिए।'],
+low:['I heard your voice, but could not identify the question. Please check the transcript or choose a different microphone language.','जी, आवाज़ मिली लेकिन सवाल पहचान नहीं पाई। नीचे लिखा सवाल देखें या माइक्रोफोन की भाषा बदलें।'],
 facilities:['Our fictional campus includes smart classrooms, science and robotics labs, a library and outdoor sports. Which facility would you like to know about?','जी, डेमो स्कूल में स्मार्ट क्लासरूम, साइंस और रोबोटिक्स लैब, लाइब्रेरी और खेल की सुविधाएँ हैं। आप किस सुविधा के बारे में जानना चाहेंगे?'],
 human:['A school staff member would need to help with this. No request has been sent in this demo.','जी, इसके लिए स्कूल स्टाफ से बात करनी होगी। इस डेमो में कोई अनुरोध नहीं भेजा गया है।'],
 urgent:['Please contact the school administration directly for urgent help. This demo cannot transfer your call.','जी, तुरंत स्कूल प्रशासन से संपर्क करें। इस डेमो में कॉल ट्रांसफर नहीं हो सकता।'],
@@ -48,10 +48,10 @@ function knownIntent(n){
 // Social openings stay distinct from lead qualification. Do not swallow a real enquiry
 // merely because it begins with "hello" or the receptionist's name.
 function smallTalk(n){
- const remove=new Set(['ji','jee','जी','aarohi','arohi','arohee','arohi ji','आरोही','आरोहि','आरोहीजी','hello','hi','hey','namaste','namaskar','नमस्ते','नमस्कार','हेलो','हैलो','हाय']);
+ const remove=new Set(['ji','jee','जी','aarohi','arohi','arohee','arohie','आरोही','आरोहि','आरोहीजी','आरोई','आरो','hello','hi','hey','namaste','namaskar','नमस्ते','नमस्कार','हेलो','हैलो','हाय']);
  const q=n.split(' ').filter(w=>!remove.has(w)).join(' ').trim();
  if(!q&&n)return 'hello';
- if(/^(?:how (?:are|r) (?:you|u)(?: doing| today)?|how s it going|how do you do|how are you doing today|aap kaisi (?:hain|hai|ho)|aap kaise (?:hain|hai|ho)|kaisi ho|kaise ho|क्या हाल है|कैसी हैं|कैसी हो|कैसे हैं|कैसे हो|आप कैसी हैं|आप कैसी हो|आप कैसे हैं|आप कैसे हो|हाउ आर यू|हाउ आर यु|हाउ आर यू डूइंग|हाउ आर यु डूइंग|हाउ आर यू टुडे)$/.test(q))return 'howareyou';
+ if(/^(?:how (?:are|r|ar) (?:you|u|yu)(?: doing| today)?|how s it going|how do you do|how are you doing today|aap kaisi (?:hain|hai|ho)|aap kaise (?:hain|hai|ho)|kaisi ho|kaise ho|क्या हाल है|कैसी हैं|कैसी हो|कैसे हैं|कैसे हो|आप कैसी हैं|आप कैसी हो|आप कैसे हैं|आप कैसे हो|हाउ आर यू|हाउ आर यु|हाउ आर यू डूइंग|हाउ आर यु डूइंग|हाउ आर यू टुडे|हाउ आर यु टुडे|हाउ आर यू जी|हाऊ आर यू|हाऊ आर यु|हाउ आर यु|हाउ आर यु आर यू|हाउ आर यू आर यू)$/.test(q))return 'howareyou';
  if(/^(?:good morning|good afternoon|good evening|गुड मॉर्निंग|गुड मोर्निंग|गुड इवनिंग|सुप्रभात)$/.test(q))return 'hello';
  if(/^(?:what is your name|what s your name|who are you|are you a robot|are you ai|aapka naam kya hai|tumhara naam kya hai|aap kaun (?:hain|hai)|आपका नाम क्या है|तुम्हारा नाम क्या है|आप कौन हैं|आप कौन हो|व्हाट इज योर नेम)$/.test(q))return 'identity';
  if(/^(?:thank you(?: very much)?|thanks(?: a lot)?|thank u|shukriya|dhanyavad|धन्यवाद|शुक्रिया|थैंक यू|थैंक्यू)$/.test(q))return 'thanks';
@@ -83,8 +83,11 @@ function route(q, prior=category){
  return {category:prior,topic:'Clarification',reply:'clarify'};
 }
 const suffix=()=> $('lang').value==='en'?'en':'hi';
+function recognitionLanguage(){const choice=$('speechLang').value;return ['en-IN','hi-IN'].includes(choice)?choice:$('lang').value==='hi'?'hi-IN':'en-IN'}
+function showInputLanguage(){ $('recognitionInfo').textContent='Microphone: '+(recognitionLanguage()==='hi-IN'?'Hindi (India)':'English / Roman Hinglish (India)')+' · Replies: '+$('lang').value; }
+
 function stop(){epoch++; if(rec){try{rec.abort()}catch{}rec=null}if(audio){audio.pause();audio=null}if(window.speechSynthesis)window.speechSynthesis.cancel();speaking=false;$('stop').disabled=true;$('mic').disabled=false}
-function output(text,id){stop();$('reply').textContent=text;$('state').textContent='Aarohi';if(!$('speak').checked)return;const token=epoch;
+function output(text,id,silent=false){stop();$('reply').textContent=text;$('state').textContent='Aarohi';if(silent||!$('speak').checked)return;const token=epoch;
  const finish=()=>{if(token===epoch){speaking=false;$('mic').disabled=false;$('stop').disabled=true;audio=null}};
  const src=clips.get(id+'_'+suffix());speaking=true;$('mic').disabled=true;$('stop').disabled=false;
  if(src){audio=new Audio(src);audio.onended=finish;audio.onerror=finish;audio.play().catch(finish);return}
@@ -111,14 +114,16 @@ function renderAnswer(q,d,spoken=false,note=''){
  if(spoken)$('question').value=q;
  category=d.category;$('category').textContent=labels[category]+' · '+d.topic;
  const r=bank.find(r=>r.id===d.id);
- output(r?.answer?.[suffix()]||texts[d.reply||'clarify'][suffix()==='en'?0:1],r?.id||d.reply);
+ output(r?.answer?.[suffix()]||texts[d.reply||'clarify'][suffix()==='en'?0:1],r?.id||d.reply,spoken&&['low','clarify'].includes(d.reply));
+ if(spoken&&['low','clarify'].includes(d.reply)){$('state').textContent='Check what the microphone heard';$('speechHint').textContent='Change microphone language below, or correct the text and press Ask.'}else $('speechHint').textContent='';
 }
 function ask(q,confidence=1,spoken=false){if(!bank.length)return;if(spoken){const x=selectSpeech([{transcript:q,confidence}]);renderAnswer(x.q,x.d,true,x.note)}else renderAnswer(q,route(q));}
 $('form').onsubmit=e=>{e.preventDefault();ask($('question').value);$('question').value=''};
 document.querySelectorAll('[data-query]').forEach(b=>b.onclick=()=>ask(b.dataset.query));
 $('stop').onclick=()=>{stop();$('state').textContent='Stopped'};
-$('reset').onclick=()=>{stop();category='UNCLASSIFIED';$('category').textContent='';$('heard').textContent='';$('question').value='';$('preview').textContent='';$('reply').textContent=texts.welcome[suffix()==='en'?0:1];$('state').textContent='Ready'};
-$('mic').onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR||!window.isSecureContext){$('state').textContent='Speech recognition unavailable. Type a question instead.';return}if(rec||speaking)return;const r=new SR();rec=r;r.lang=suffix()==='en'?'en-IN':'hi-IN';r.interimResults=true;r.maxAlternatives=5;r.continuous=false;const token=++epoch;$('mic').disabled=true;$('stop').disabled=false;$('state').textContent='Listening…';r.onresult=e=>{if(token!==epoch||speaking)return;const result=e.results[e.resultIndex||0];if(!result.isFinal){$('heard').textContent='Listening: '+result[0].transcript;return}const x=selectSpeech(Array.from(result));rec=null;renderAnswer(x.q,x.d,true,x.note)};r.onerror=e=>{if(token===epoch){rec=null;$('state').textContent='Microphone: '+(e?.error||'unavailable')+'. Type a question instead.';$('mic').disabled=false;$('stop').disabled=true}};r.onend=()=>{if(token===epoch){rec=null;$('mic').disabled=false;$('stop').disabled=true}};try{r.start()}catch{r.onerror()}};
+$('reset').onclick=()=>{stop();category='UNCLASSIFIED';$('category').textContent='';$('heard').textContent='';$('question').value='';$('preview').textContent='';$('reply').textContent=texts.welcome[suffix()==='en'?0:1];$('state').textContent='Ready';$('speechHint').textContent=''};
+$('lang').onchange=showInputLanguage;$('speechLang').onchange=showInputLanguage;
+$('mic').onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR||!window.isSecureContext){$('state').textContent='Speech recognition unavailable. Type a question instead.';return}if(rec||speaking)return;const r=new SR();rec=r;r.lang=recognitionLanguage();r.interimResults=true;r.maxAlternatives=5;r.continuous=false;const token=++epoch;$('mic').disabled=true;$('stop').disabled=false;$('state').textContent='Listening ('+r.lang+')…';$('heard').textContent='Speak now…';$('speechHint').textContent='';let gotFinal=false;r.onresult=e=>{if(token!==epoch||speaking)return;const result=e.results[e.resultIndex||0];if(!result.isFinal){$('heard').textContent='Listening: '+result[0].transcript;return}gotFinal=true;const x=selectSpeech(Array.from(result));rec=null;renderAnswer(x.q,x.d,true,x.note)};r.onerror=e=>{if(token===epoch){rec=null;$('state').textContent='Microphone: '+(e?.error||'unavailable')+'. Type a question instead.';$('mic').disabled=false;$('stop').disabled=true}};r.onend=()=>{if(token===epoch){rec=null;$('mic').disabled=false;$('stop').disabled=true;if(!gotFinal&&$('state').textContent.startsWith('Listening')){$('state').textContent='No final speech transcript';$('speechHint').textContent='Speak a short sentence, change microphone language, or type your question.'}}};try{r.start()}catch{r.onerror()}};
 $('visit').onclick=()=>{$('preview').textContent='Demo only: Admissions would check an available slot and obtain consent before confirming a visit.'};$('callback').onclick=()=>{$('preview').textContent='Demo only: A counselor callback would require consent and a verified contact number.'};
 $('pack').onchange=async()=>{const f=$('pack').files[0];if(!f||f.size>25e6)return;try{const t=await f.text(),start=t.indexOf('const db=');if(start<0)throw Error();const end=t.indexOf(';\nconst norm=',start);if(end<0)throw Error();const p=JSON.parse(t.slice(start+9,end));if(p.demo!==true)throw Error();const next=new Map(),valid=s=>typeof s==='string'&&s.length<500000&&/^data:audio\/mpeg;base64,[A-Za-z0-9+/=]+$/.test(s);for(const r of p.records||[]){const known=bank.find(x=>x.id===r.id);for(const l of ['en','hi'])if(known&&known.answer[l]===r.demoAnswer?.[l]&&valid(r[l]))next.set(r.id+'_'+l,r[l])}clips=next;$('packStatus').textContent=clips.size+' matching local FAQ recordings loaded (not uploaded).'}catch{$('packStatus').textContent='Pack not recognized. Browser voice remains available.'}};
-fetch('faq.json',{credentials:'omit'}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(d=>{if(!d.fictional||d.records.length!==200)throw Error();bank=d.records;$('state').textContent='Ready · 200 fictional FAQs · v3.5'}).catch(()=>{$('state').textContent='Knowledge bank unavailable. Please reload.'});
+fetch('faq.json',{credentials:'omit'}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(d=>{if(!d.fictional||d.records.length!==200)throw Error();bank=d.records;showInputLanguage();$('state').textContent='Ready · 200 fictional FAQs · v3.6'}).catch(()=>{$('state').textContent='Knowledge bank unavailable. Please reload.'});

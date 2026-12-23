@@ -1,2 +1,2 @@
-# Aarohi public demo 3.5
-Fictional-school FAQ demo. Polite small talk, natural phrase routing, unique canonical matches and multiple ASR hypotheses. Ambiguous or private enquiries clarify or escalate. Browser/device voice and optional local approved recordings. No webhook, telephony or paid API. Phase 1 and Render unchanged. Run node test.cjs.
+# Aarohi public demo 3.6
+Fictional-school demo. Independent input speech language (Hindi or English/Roman Hinglish), conversation and FAQ matching, ASR alternatives, editable transcript and silent correction instead of repeat prompts. No live CRM, telephony or paid API. Run node test.cjs.
