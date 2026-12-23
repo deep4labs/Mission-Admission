@@ -70,3 +70,6 @@ These are preliminary automated results, not production approval. Re-run the quo
 ## Quota-safe retry
 
 The six scenarios that returned HTTP 429 in the first run are isolated in `scripts/retry-admission-errors.mjs`. The retry runner spaces calls by 13 seconds and waits 65 seconds before retrying a 429 (up to two retries per scenario). It does not repeat the 19 scenarios that already returned a response. Trigger it with a feature-branch commit message containing `[admission-retry]`. Provider quota can still prevent completion; no quota is bypassed.
+
+
+Second focused retry includes the three quota retry REVIEW cases with broader phrase matching, the Class 5 language-switch follow-up, and callback handling. Response excerpts are expanded for easier human review.
