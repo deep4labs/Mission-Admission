@@ -35,6 +35,6 @@ jobs:
         if: github.event_name == 'push' && contains(github.event.head_commit.message, '[admission-eval]')
         run: npm run test:admission
 
-      - name: Retry six quota-limited admission scenarios
+      - name: Run focused admission behaviour rechecks
         if: github.event_name == 'push' && contains(github.event.head_commit.message, '[admission-retry]')
         run: node scripts/retry-admission-errors.mjs
