@@ -76,3 +76,5 @@ Second focused retry includes the three quota retry REVIEW cases with broader ph
 
 
 A follow-up prompt hardening explicitly prohibits claiming lead capture, staff connection/transfer, handoff, or promised follow-up when no integration confirms it. Focused rechecks cover ambiguity clarification, Class 5 retention, unsupported lead-capture claims, and visit booking.
+
+Prompt quoting fix applied; focused checks will run against the hardened feature-branch prompt.
