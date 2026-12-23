@@ -1,0 +1,53 @@
+{
+  "providers": {
+    "exotel": {
+      "enabled": false,
+      "inbound_verified": false,
+      "protocol_verified": false,
+      "billing_safe": false,
+      "balance_paise": null,
+      "expires_at": null,
+      "observed_at": null,
+      "reserve_paise": 500,
+      "number": null,
+      "no_expiry_verified": false
+    },
+    "plivo": {
+      "enabled": false,
+      "inbound_verified": false,
+      "protocol_verified": false,
+      "billing_safe": false,
+      "balance_paise": null,
+      "expires_at": null,
+      "observed_at": null,
+      "reserve_paise": 500,
+      "number": null,
+      "no_expiry_verified": false
+    },
+    "dotvoice": {
+      "enabled": false,
+      "inbound_verified": false,
+      "protocol_verified": false,
+      "billing_safe": false,
+      "balance_paise": null,
+      "expires_at": null,
+      "observed_at": null,
+      "reserve_paise": 500,
+      "number": null,
+      "no_expiry_verified": false
+    },
+    "edesy": {
+      "enabled": false,
+      "inbound_verified": false,
+      "protocol_verified": false,
+      "billing_safe": false,
+      "balance_paise": null,
+      "expires_at": null,
+      "observed_at": null,
+      "reserve_paise": 500,
+      "number": null,
+      "no_expiry_verified": false
+    }
+  },
+  "active": null
+}

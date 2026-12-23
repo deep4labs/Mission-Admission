@@ -1,0 +1,1 @@
+Aarohi Phase 3.2 public cloud preflight. LIVE_ENABLED=false. No private audio, tokens or lead records are committed. A separately provisioned approved asset pack and tested speech recognition are required before enabling calls. No Phase 1 changes.
