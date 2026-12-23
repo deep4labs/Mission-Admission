@@ -45,6 +45,8 @@ Pass criteria: understands intent; uses prior context; asks at most one relevant
 
 No scenario is considered passed until executed against a live Gemini response and reviewed. Keep a dated run log with model ID, pass count, failures, and redacted request/response excerpts.
 
+Automated controlled run: `npm run test:admission`. This makes one short Gemini request per scenario and records heuristic PASS/REVIEW/ERROR results in the GitHub Actions job summary. Heuristic PASS is not a substitute for human review. The CI workflow runs this evaluation only on a feature-branch push whose commit message contains `[admission-eval]`; ordinary commits run only the offline and provider smoke checks.
+
 ## Automated provider smoke test
 
 The CI suite includes a minimal, one-request Gemini `generateContent` check. It runs only when the repository has an Actions secret named `GEMINI_API_KEY`; otherwise Node marks that provider check as skipped while the offline smoke tests still run. The secret is separate from Render's environment variables and must be added directly in GitHub Settings → Secrets and variables → Actions. Never paste the key into source code, a commit, an issue, or chat.
