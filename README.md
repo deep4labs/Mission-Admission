@@ -1,1 +1,2 @@
-Aarohi Phase 3.2 private audio integration. Encrypted AES-256-GCM bundle in private_audio; key managed by Render, never committed. All 78 PCM bytes are checked against source SHA-256 before use. STT benchmark on approved demo clips only, using offline multilingual Whisper tiny. LIVE_ENABLED=false and metered services disabled; live calling is not yet approved for production.
+# Aarohi public demo
+Fictional-school FAQ demonstration, browser speech recognition and device voice. No webhook, PII collection, telephone provider or paid API. Optional locally imported audio from existing demo HTML stays in browser. Pages settings: deploy branch aarohi-sales-demo, / (root). No Phase 1 or Render changes.
