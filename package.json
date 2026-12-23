@@ -5,7 +5,8 @@
   "scripts": {
     "start": "node server.mjs",
     "check": "node --check server.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "test:admission": "node scripts/admission-eval.mjs"
   },
   "engines": {
     "node": ">=20"
