@@ -20,7 +20,7 @@ jobs:
         with:
           node-version: 20
       - name: Check server syntax
-        run: npm run check
+        run: npm run check && node --check scripts/admission-eval.mjs
       - name: Report Gemini secret availability
         shell: bash
         run: |
