@@ -89,3 +89,22 @@ assert.match(spoken.at(-1),/Class 5/);assert.equal(vm.runInContext('grade',c),'C
 get('reset').onclick();c.h=[{transcript:'I want admission',confidence:.4},{transcript:'I want admission in class fifth',confidence:.3}];assert.equal(vm.runInContext('selectSpeech(h).d.grade',c),'Class 5');
 c.h=[{transcript:'I want admission in class fifth',confidence:.4},{transcript:'I want admission in class sixth',confidence:.3}];assert.equal(vm.runInContext('selectSpeech(h).d.reply',c),'gradeUnclear');
 console.log('PASS 12 full-sentence Class 5 paraphrases, buffered multi-segment speech, 4 contextual follow-ups and ambiguous class checks');
+get('reset').onclick();get('lang').value='auto';get('speak').checked=true;
+c.q='मैं क्लास 9th में एडमिशन लेना चाहता हूँ';vm.runInContext('ask(q,.4,true)',c);assert.match(spoken.at(-1),/कक्षा 9/);
+assert.deepEqual(Array.from(vm.runInContext('offeredTopics',c)),['process','fees','visit']);
+for(const q of ['सब एक-एक करके बताइए','sab ek ek karke bataiye','Tell me all three one by one','all of them','everything please','तीनों बताइए','ek ek karke batao','सभी बारी-बारी से बताइए','one by one please']){
+ c.q=q;const d=vm.runInContext('route(q,"NEW_PARENT")',c);assert.equal(d.reply,'topicSeries',q);assert.deepEqual(Array.from(d.topics),['process','fees','visit'],q)
+}
+let before=spoken.length;c.q='सब एक-एक करके बताइए';vm.runInContext('ask(q,.3,true)',c);
+assert.equal(spoken.length-before,3);assert.match(spoken[before],/रजिस्ट्रेशन/);assert.match(spoken[before+1],/कक्षा 9/);assert.match(spoken[before+2],/साढ़े बारह/);assert.match(get('reply').textContent,/एडमिशन प्रक्रिया:[\s\S]+फीस:[\s\S]+स्कूल विजिट:/);
+assert.equal(vm.runInContext('grade',c),'Class 9');assert.deepEqual(Array.from(vm.runInContext('coveredTopics',c)),['process','fees','visit']);
+c.q='next';assert.equal(vm.runInContext('route(q,"NEW_PARENT").reply',c),'topicsDone');
+before=spoken.length;get('replay').onclick();assert.equal(spoken.length-before,3);
+get('reset').onclick();get('lang').value='en';c.q='Admission in class 9th';vm.runInContext('ask(q,.3,true)',c);
+c.q='second option';vm.runInContext('ask(q,.4,true)',c);assert.match(spoken.at(-1),/Class 9/);assert.deepEqual(Array.from(vm.runInContext('coveredTopics',c)),['fees']);
+c.q='next';vm.runInContext('ask(q,.4,true)',c);assert.match(spoken.at(-1),/registration/);
+c.q='next';vm.runInContext('ask(q,.4,true)',c);assert.match(spoken.at(-1),/10 AM/);
+c.q='fees and campus visit';before=spoken.length;vm.runInContext('ask(q,.4,true)',c);assert.equal(spoken.length-before,2);assert.match(spoken[before],/Class 9/);assert.match(spoken[before+1],/10 AM/);
+c.q='tell me all facilities';assert.notEqual(vm.runInContext('route(q,"NEW_PARENT").reply',c),'topicSeries');
+get('reset').onclick();assert.equal(vm.runInContext('offeredTopics.length',c),0);
+console.log('PASS Class 9 all-topics scenario, 9 multilingual requests, ordered voice queue, next/replay, explicit multiple topics and memory reset');

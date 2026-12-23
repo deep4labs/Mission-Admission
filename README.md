@@ -1,3 +1,3 @@
 # Aarohi — agyan360
-Fictional school browser demo. v3.9: full-utterance speech buffer (1200 ms), grade-aware intent extraction, session memory, multilingual FAQ retrieval, cache-busted assets. No Phase 1 or paid service connections.
+Fictional school browser demo. v4.0: remembered offered topics, ordered multi-topic responses and voice queue, next/ordinal/replay contextual commands, full-utterance speech buffer, multilingual FAQ retrieval. No Phase 1 or paid service connections.
 Run `node test.cjs` for simulated acceptance tests.
