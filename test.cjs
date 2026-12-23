@@ -54,3 +54,25 @@ get('speechLang').value='en-IN';get('lang').value='hi';assert.equal(vm.runInCont
 get('speechLang').value='auto';assert.equal(vm.runInContext('recognitionLanguage()',c),'hi-IN');
 get('speak').checked=true;c.q='bad unmatched phrase';vm.runInContext('ask(q,.2,true)',c);assert.equal(get('state').textContent,'Check what the microphone heard');assert.equal(get('mic').disabled,false);assert.match(get('speechHint').textContent,/microphone language/);
 console.log('PASS 5 independent microphone language and non-repeating fallback checks');
+const admissionPhrases=['admission lena hai','mujhe admission chahiye','admission karwana hai','I want admission','I am looking for admission','मुझे एडमिशन लेना है','बच्चे का दाखिला करवाना है','admission चाहिए','admission','new admission','enrollment','namaste admission lena hai'];
+for(const q of admissionPhrases){c.q=q;assert.equal(vm.runInContext('route(q,"UNCLASSIFIED").reply',c),'admissionStart',q)}
+get('reset').onclick();get('lang').value='en';get('speak').checked=true;
+let spoken=[],aborted=false; c.window.isSecureContext=true;
+c.window.SpeechSynthesisUtterance=c.SpeechSynthesisUtterance=function(t){this.text=t};
+c.window.speechSynthesis=c.speechSynthesis={cancel(){},resume(){},getVoices(){return []},speak(u){spoken.push(u.text);u.onstart();u.onend()}};
+let sr;c.window.SpeechRecognition=function(){sr=this;this.start=()=>{};this.abort=()=>{aborted=true}};
+get('mic').onclick();const result=[{transcript:'admission lena hai',confidence:.2}];result.isFinal=true;sr.onresult({results:[result],resultIndex:0});
+assert(aborted);assert.match(get('heard').textContent,/admission lena hai · Recognized/);assert.match(spoken.at(-1),/Which class/);
+for(const q of ['class five','fees kitni hai','campus visit']){c.q=q;vm.runInContext('ask(q,.2,true)',c);assert.equal(get('voiceStatus').textContent,'Voice playback completed.'); if(q==='class five')assert.match(spoken.at(-1),/admission process/);if(q==='fees kitni hai')assert.match(spoken.at(-1),/counselor confirmation/);}
+get('reset').onclick();get('lang').value='hinglish';c.q='मुझे एडमिशन लेना है';vm.runInContext('ask(q,.2,true)',c);assert.match(spoken.at(-1),/किस कक्षा/);
+c.q='पांचवीं कक्षा';vm.runInContext('ask(q,.2,true)',c);assert.match(spoken.at(-1),/एडमिशन प्रक्रिया/);
+c.q='fees kitni hai';vm.runInContext('ask(q,.2,true)',c);assert.match(spoken.at(-1),/काउंसलर/);
+get('replay').onclick();assert.match(spoken.at(-1),/काउंसलर/);get('voiceTest').onclick();assert.match(spoken.at(-1),/आरोही/);
+console.log('PASS 12 admission variants, 7-turn multilingual microphone/voice simulation, replay and voice test');
+get('reset').onclick();get('lang').value='auto';c.q='admission lena hai';vm.runInContext('ask(q,.2,true)',c);assert.match(spoken.at(-1),/किस कक्षा/);
+c.q='Nursery';vm.runInContext('ask(q,.2,true)',c);assert.match(spoken.at(-1),/admission process/);
+c.q='fees kitni hai';vm.runInContext('ask(q,.2,true)',c);assert.match(spoken.at(-1),/चौरासी हजार/);
+get('reset').onclick();c.q='school bus available hai kya';vm.runInContext('ask(q,.2,true)',c);c.q='aur kitna hai';vm.runInContext('ask(q,.2,true)',c);assert.match(get('category').textContent,/FAQ/);assert.equal(vm.runInContext('lastIntent',c),'FAQ-144');
+get('reset').onclick();c.q='fee structure';vm.runInContext('ask(q,.2,true)',c);c.q='class 1';vm.runInContext('ask(q,.2,true)',c);assert.equal(vm.runInContext('lastIntent',c),'FAQ-062');
+for(const [q,id] of [['school kidhar hai','FAQ-002'],['is it a CBSE school','FAQ-011'],['nursery age kitni chahiye','FAQ-031'],['sibling discount fees','FAQ-074'],['school mein CCTV hai','FAQ-154'],['swimming pool hai','FAQ-134'],['medical room hai','FAQ-161'],['school establishment year','FAQ-003']]){c.q=q;const r=vm.runInContext('route(q,"UNCLASSIFIED")',c);assert.equal(r.id,id,q)}
+console.log('PASS context memory, automatic reply language and cross-language intent tests');
