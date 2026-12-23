@@ -1,2 +1,2 @@
-# Aarohi public demo 3.4
-Fictional-school FAQ demo. Natural phrase rules plus unique canonical matching; ambiguous / private enquiries escalate or clarify. Browser speech confidence correction and transcript display; device speech or matching local recordings. No webhook, PII collection, telephone or paid API. Existing Render and Phase 1 unchanged. Run node test.cjs.
+# Aarohi public demo 3.5
+Fictional-school FAQ demo. Polite small talk, natural phrase routing, unique canonical matches and multiple ASR hypotheses. Ambiguous or private enquiries clarify or escalate. Browser/device voice and optional local approved recordings. No webhook, telephony or paid API. Phase 1 and Render unchanged. Run node test.cjs.

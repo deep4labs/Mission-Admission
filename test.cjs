@@ -29,5 +29,22 @@ const natural=[
 ['robotics lab and science lab','UNCLASSIFIED','clarify']
 ];
 for(const [q,cat,id] of natural){c.q=q;let r=vm.runInContext('route(q,"UNCLASSIFIED")',c);assert.equal(r.category,cat,q);assert.equal(r.id||r.reply,id,q)}
-get('lang').value='hinglish';c.q='robotics lab hai kya';vm.runInContext('category="UNCLASSIFIED";ask(q,.3,true)',c);assert.match(get('category').textContent,/Speech unclear/);assert.equal(get('question').value,c.q);assert.match(get('heard').textContent,/robotics lab hai kya/);
+get('lang').value='hinglish';c.q='robotics lab hai kya';vm.runInContext('category="UNCLASSIFIED";ask(q,.3,true)',c);assert.match(get('category').textContent,/FAQ/);assert.match(get('reply').textContent,/रोबोटिक्स/);assert.equal(get('question').value,c.q);assert.match(get('heard').textContent,/robotics lab hai kya/);
 vm.runInContext('ask(q,0,true)',c);assert.match(get('reply').textContent,/रोबोटिक्स/);console.log('PASS 23 natural-language and ambiguity cases; 2 speech confidence/transcript tests');
+
+const conversational=[
+ ['Ji Aarohi, how r u?','howareyou'],['ji arohi how are you','howareyou'],
+ ['नमस्ते आरोही आप कैसी हैं','howareyou'],['हेलो आरोही हाउ आर यू','howareyou'],
+ ['hello','hello'],['good morning Aarohi','hello'],['आपका नाम क्या है','identity'],
+ ['what is your name Aarohi','identity'],['thank you ji','thanks'],['शुक्रिया जी','thanks'],
+ ['bye Aarohi','bye'],['can you help me','help'],['मैं ठीक हूँ','well']
+];
+for(const [q,id] of conversational){c.q=q;let r=vm.runInContext('route(q,"UNCLASSIFIED")',c);assert.equal(r.reply,id,q);assert.equal(r.category,'UNCLASSIFIED',q)}
+c.q='Hello Aarohi robotics lab hai kya';assert.equal(vm.runInContext('route(q,"UNCLASSIFIED").id',c),'FAQ-124');c.q='Hi Aarohi admission fees';assert.equal(vm.runInContext('route(q,"UNCLASSIFIED").id',c),'FAQ-064');
+for(const [h,answer] of [
+ [[{transcript:'ji arohi how r u',confidence:.2}],'howareyou'],
+ [[{transcript:'unknown garbled words',confidence:.3},{transcript:'hello आरोही हाउ आर यू',confidence:.2}],'howareyou'],
+ [[{transcript:'robotics lab',confidence:.3},{transcript:'science lab',confidence:.2}],'low'],
+ [[{transcript:'bad unmatched phrase',confidence:.2}],'low']
+]){c.h=h;const d=vm.runInContext('selectSpeech(h).d',c);assert.equal(d.reply,answer)}
+console.log('PASS 15 conversational cases and 4 ASR hypothesis tests');
