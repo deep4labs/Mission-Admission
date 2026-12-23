@@ -44,3 +44,9 @@ Pass criteria: understands intent; uses prior context; asks at most one relevant
 ## Results
 
 No scenario is considered passed until executed against a live Gemini response and reviewed. Keep a dated run log with model ID, pass count, failures, and redacted request/response excerpts.
+
+## Automated provider smoke test
+
+The CI suite includes a minimal, one-request Gemini `generateContent` check. It runs only when the repository has an Actions secret named `GEMINI_API_KEY`; otherwise Node marks that provider check as skipped while the offline smoke tests still run. The secret is separate from Render's environment variables and must be added directly in GitHub Settings → Secrets and variables → Actions. Never paste the key into source code, a commit, an issue, or chat.
+
+The CI model defaults to `gemini-3.5-flash-lite` and can be changed through the non-secret `GEMINI_MODEL` workflow environment value. A successful minimal provider check confirms API connectivity only; it does not prove admission-counselling quality or pass the 25 conversation scenarios.
