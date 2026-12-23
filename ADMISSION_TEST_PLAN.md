@@ -80,3 +80,14 @@ A follow-up prompt hardening explicitly prohibits claiming lead capture, staff c
 Prompt quoting fix applied; focused checks will run against the hardened feature-branch prompt.
 
 A focused regression check now verifies that after a parent states Class 5, Aarohi does not ask for the class/current grade again in the next English follow-up.
+
+
+## Latest focused verification — 2026-12-23
+
+- The six initial HTTP 429 cases were retried with paced requests. The eight-scenario retry pass returned 8/8 heuristic PASS, 0 REVIEW, 0 API errors.
+- A stricter follow-up run checked ambiguity clarification, Class 5 retention, no false lead capture/staff handoff, and visit-booking honesty: 4/4 PASS.
+- A final Class 5 regression test checked that Aarohi does not ask for the already supplied class again: 1/1 PASS.
+- The prompt now explicitly forbids claiming that interest was registered, a staff member was contacted, a handoff was arranged, or follow-up was promised unless a real integration confirms it.
+- The latest CI also validates server and evaluator syntax and runs the existing five automated checks plus the live Gemini provider smoke test.
+
+These are model-response tests against a closely aligned evaluation prompt, not yet a complete end-to-end test of the deployed Render API. The 25-scenario results are still automated heuristic checks; human review and the Render live endpoint test remain before release.
