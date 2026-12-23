@@ -20,7 +20,7 @@ jobs:
         with:
           node-version: 20
       - name: Check server syntax
-        run: npm run check && node --check scripts/admission-eval.mjs && node --check scripts/retry-admission-errors.mjs
+        run: npm run check && node --check scripts/admission-eval.mjs && node --check scripts/retry-admission-errors.mjs && node --check scripts/recheck-class-context.mjs
       - name: Report Gemini secret availability
         shell: bash
         run: |
@@ -38,3 +38,7 @@ jobs:
       - name: Run focused admission behaviour rechecks
         if: github.event_name == 'push' && contains(github.event.head_commit.message, '[admission-retry]')
         run: node scripts/retry-admission-errors.mjs
+
+      - name: Verify Class 5 context is not requested twice
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[admission-context]')
+        run: node scripts/recheck-class-context.mjs
