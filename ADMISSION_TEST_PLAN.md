@@ -73,3 +73,6 @@ The six scenarios that returned HTTP 429 in the first run are isolated in `scrip
 
 
 Second focused retry includes the three quota retry REVIEW cases with broader phrase matching, the Class 5 language-switch follow-up, and callback handling. Response excerpts are expanded for easier human review.
+
+
+A follow-up prompt hardening explicitly prohibits claiming lead capture, staff connection/transfer, handoff, or promised follow-up when no integration confirms it. Focused rechecks cover ambiguity clarification, Class 5 retention, unsupported lead-capture claims, and visit booking.
