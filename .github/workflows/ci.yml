@@ -20,7 +20,7 @@ jobs:
         with:
           node-version: 20
       - name: Check server syntax
-        run: npm run check && node --check scripts/admission-eval.mjs
+        run: npm run check && node --check scripts/admission-eval.mjs && node --check scripts/retry-admission-errors.mjs
       - name: Report Gemini secret availability
         shell: bash
         run: |
@@ -34,3 +34,7 @@ jobs:
       - name: Run 25 admission conversation scenarios
         if: github.event_name == 'push' && contains(github.event.head_commit.message, '[admission-eval]')
         run: npm run test:admission
+
+      - name: Retry six quota-limited admission scenarios
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[admission-retry]')
+        run: node scripts/retry-admission-errors.mjs
