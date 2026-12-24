@@ -78,7 +78,8 @@ $('clear').onclick=()=>{turns=[];$('memory').checked=false;render();$('stop').cl
 $('intent').onchange=()=>$('times').hidden=$('intent').value!=='visit'
 $('lead').onsubmit=task(async()=>{
  const data=Object.fromEntries(['parent','grade','language','session','intent','channel'].map(k=>[k,$(k).value]))
- const answer=await api('intake',{...data,consent:$('consent').checked,student:$('student').checked,studentConsent:$('student').checked,fail:$('fail').checked})
+ data.fail=$('fail').checked
+ const answer=await api('intake',{...data,consent:$('consent').checked,student:$('student').checked,studentConsent:$('student').checked})
  id=sessionStorage.lead=answer.id;render()
  $('receipt').textContent=answer.duplicate?'Existing enquiry found. Contact settings unchanged.':'Sample enquiry saved.'
  if(answer.slot){$('receipt').textContent+=' Existing visit · '+localTime(answer.slot);return}
@@ -88,10 +89,10 @@ $('lead').onsubmit=task(async()=>{
  const result=await api('book',{id,slot:$('slot').value})
  $('receipt').textContent+=' Demo visit reserved · '+localTime(result.slot);await times()
  }}
- if(data.fail)$('receipt').textContent+=' Check sync queue in staff desk.'
+ if(data.fail&&!answer.duplicate)$('receipt').textContent+=' CRM sync pending. Check sync queue in staff desk. No visit or callback was arranged.'
 })
 $('optout').onclick=task(async()=>{await api('optout',{id});$('receipt').textContent='Contact stopped. No further reminders.'})
-$('reset').onclick=()=>{delete sessionStorage.lead;id=null;sid=sessionStorage.sid=uuid();$('lead').reset();$('receipt').textContent='';$('clear').click();$('intent').onchange();task(times)()}
+$('reset').onclick=()=>{delete sessionStorage.lead;id=null;sid=sessionStorage.sid=uuid();$('lead').reset();$('grade').value='Class 5';$('receipt').textContent='';$('clear').click();$('intent').onchange();task(times)()}
 $('erase').onclick=task(async()=>{await api('erase',{id});$('reset').click();$('notice').textContent='Enquiry erased.'})
 function lock(){access='';$('dashboard').hidden=true;$('login').hidden=false;for(const k of ['records','metrics','activity'])$(k).replaceChildren()}
 $('home').onclick=()=>{lock();$('portal').hidden=false;$('admin').hidden=true;task(times)()}
