@@ -119,7 +119,7 @@ $('bookingNav').onclick=$('bookFromReception').onclick=$('staffBooking').onclick
 $('backReception').onclick=$('staffHome').onclick=$('home').onclick
 $('desk').onclick=()=>{showScreen('staff');window.scrollTo({top:0,behavior:'smooth'})}
 $('chooseCounsellor').onclick=()=>{$('intent').value='counsellor';$('intent').onchange();$('parent').focus()}
-document.querySelector('.brand').onclick=e=>{e.preventDefault();$('home').click()}
+const brandLink=document.querySelector?.('.brand');if(brandLink)brandLink.onclick=e=>{e.preventDefault();$('home').click()}
 $('logout').onclick=lock
 async function refresh(){
  const d=await api('report',{})
