@@ -1,0 +1,119 @@
+{
+  "name": "अGyan360 WF10 Reconciliation",
+  "nodes": [
+    {
+      "id": "de7cd8ba-fd2d-49b9-905a-64aed24d9f0e",
+      "name": "Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      },
+      "notes": "Every 30 minutes on an isolated demo only",
+      "notesInFlow": true
+    },
+    {
+      "id": "6e010576-77a8-4726-9d9e-19ebba79c8aa",
+      "name": "Prepare request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const hex=Number($execution.id).toString(16).padStart(12,'0');return [{json:{request_id:'00000000-0000-4000-8000-'+hex}}]"
+      },
+      "notes": "Keep the request ID stable on retry",
+      "notesInFlow": true
+    },
+    {
+      "id": "55f48cff-8084-407d-88c5-35f70775f90a",
+      "name": "Reconciliation",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://demo.invalid/api/wf/10",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "notes": "API enforces permissions, validation and consent",
+      "notesInFlow": true,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "8377c858-2aa5-4017-852e-90d9f7761684",
+      "name": "Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -340
+      ],
+      "parameters": {
+        "content": "## अGyan360 WF10 Reconciliation\nSet demo host and Header Auth. Fail closed after two attempts. Synthetic input only.\n{}",
+        "width": 720,
+        "height": 240
+      },
+      "notes": "Setup",
+      "notesInFlow": true
+    }
+  ],
+  "connections": {
+    "Schedule": {
+      "main": [
+        [
+          {
+            "node": "Prepare request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare request": {
+      "main": [
+        [
+          {
+            "node": "Reconciliation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  }
+}
