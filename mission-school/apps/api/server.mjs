@@ -100,7 +100,7 @@ export function build(env=process.env){
  const old=db.requests.find(x=>x.owner===owner&&x.key===b.request_id)
  if(old){ensure(old.digest===digest,'Request ID reused',409);return out(old.result)}
  const next=structuredClone(db)
- const before=op==='erase'?next.leads.filter(l=>l.session_id===b.session_id):[]
+ const before=op==='erase'?next.leads.filter(l=>l.session_id===b.session_id):op==='retention'?next.leads.filter(l=>Date.parse(l.created_at)<=now-30*86400000):[]
  const result=op==='assign'?apply(next,'handoff',b,now):op==='simulate'?apply(next,'due',{},now+25*3600000):apply(next,op,b,now)
  // SQLite remains the durable staging CRM. Google Sheets is an isolated, consented
  // mirror: failures are queued locally and never turn a successful intake into data loss.
@@ -108,7 +108,7 @@ export function build(env=process.env){
   let client=null
   try{client=google(env)}catch{}
   const changed=result.id?next.leads.filter(l=>l.id===result.id):[]
-  const removed=op==='erase'?before:[]
+  const removed=['erase','retention'].includes(op)?before:[]
   for(const lead of [...changed,...removed]){
    try{
     if(!client)throw Error('Google identity unavailable')
