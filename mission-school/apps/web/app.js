@@ -1,0 +1,102 @@
+const $=id=>document.getElementById(id),uuid=()=>crypto.randomUUID()
+let sid=sessionStorage.sid||uuid(),id=sessionStorage.lead,access='',options
+sessionStorage.sid=sid
+let turns=JSON.parse(localStorage.agyanChat||'[]')
+$('memory').checked=!!localStorage.agyanChat
+async function api(op,data){
+ const response=await fetch('/api/'+op,data?{method:'POST',headers:{'Content-Type':'application/json',...(access?{Authorization:'Bearer '+access}:{})},body:JSON.stringify({session_id:sid,request_id:uuid(),...data})}:{})
+ const result=await response.json()
+ if(!response.ok)throw Error(result.error)
+ return result
+}
+function task(fn){return async e=>{
+ e?.preventDefault();$('notice').textContent=''
+ try{await fn()}catch(err){$('notice').textContent=err.message}
+}}
+function fill(key,list){$(key).replaceChildren(...list.map(v=>new Option(v,v)))}
+async function times(){options=await api('options');fill('slot',options.slots)}
+function render(){
+ turns=turns.slice(-20)
+ if($('memory').checked)localStorage.agyanChat=JSON.stringify(turns)
+ else localStorage.removeItem('agyanChat')
+ $('log').replaceChildren()
+ for(const t of turns.length?turns:[{text:'नमस्ते! मैं आरोही हूँ। किस कक्षा में दाखिला चाहते हैं?',role:'model'}]){
+ const p=document.createElement('p');p.className=t.role;p.textContent=(t.engine?t.engine+' · ':'')+t.text;$('log').append(p)
+ }
+ $('log').scrollTop=$('log').scrollHeight
+ $('optout').disabled=$('erase').disabled=!id
+}
+let busy=false
+async function send(text,mode='text'){
+ if(busy||!text.trim())return
+ busy=true
+ try{
+ const before=sid
+ const history=[...turns,{role:'user',text}].slice(-20)
+ const d=await api('chat',{history,language:$('language').value,mode,allowAI:$('ai').checked})
+ if(before!==sid)return
+ turns=[...history,{role:'model',text:d.reply,engine:d.engine}];render()
+ if(options.grades.includes(d.grade))$('grade').value=d.grade
+ if(d.handoff){$('intent').value=/visit|tour|विज़िट/i.test(text)?'visit':'counsellor';$('intent').onchange()}
+ $('question').value=''
+ if(mode==='voice'&&'speechSynthesis'in window){
+ const u=new SpeechSynthesisUtterance(d.reply);u.lang=$('language').value==='en'?'en-IN':'hi-IN';u.rate=.95;speechSynthesis.speak(u)}
+ }finally{busy=false}
+}
+$('memory').onchange=render
+$('chat').onsubmit=task(()=>send($('question').value))
+for(const button of $('chips').children)button.onclick=task(()=>send(button.textContent))
+$('stop').onclick=()=>window.speechSynthesis?.cancel()
+$('mic').onclick=task(()=>{
+ const R=window.SpeechRecognition||window.webkitSpeechRecognition
+ if(!R)throw Error('Voice unavailable. Please type.')
+ const r=new R();r.lang=$('language').value==='en'?'en-IN':'hi-IN'
+ r.onresult=e=>task(()=>send(e.results[0][0].transcript,'voice'))()
+ r.onerror=()=>$('notice').textContent='Please retry or type your question.'
+ r.start()
+})
+$('clear').onclick=()=>{turns=[];$('memory').checked=false;render();$('stop').click()}
+$('intent').onchange=()=>$('times').hidden=$('intent').value!=='visit'
+$('lead').onsubmit=task(async()=>{
+ const data=Object.fromEntries(['parent','grade','language','session','intent','channel'].map(k=>[k,$(k).value]))
+ const answer=await api('intake',{...data,consent:$('consent').checked,student:$('student').checked,studentConsent:$('student').checked,fail:$('fail').checked})
+ id=sessionStorage.lead=answer.id;render()
+ $('receipt').textContent=answer.duplicate?'Existing enquiry found. Contact settings unchanged.':'Sample enquiry saved.'
+ if(data.intent!=='enquiry'&&!data.fail){
+ await api('handoff',{id,owner:'Anita'});$('receipt').textContent+=' Assigned to Anita.'
+ if(data.intent==='visit'){
+ const result=await api('book',{id,slot:$('slot').value})
+ $('receipt').textContent+=' Demo visit reserved · '+result.slot;await times()
+ }}
+ if(data.fail)$('receipt').textContent+=' Check sync queue in staff desk.'
+})
+$('optout').onclick=task(async()=>{await api('optout',{id});$('receipt').textContent='Contact stopped. No further reminders.'})
+$('reset').onclick=()=>{delete sessionStorage.lead;id=null;sid=sessionStorage.sid=uuid();$('lead').reset();$('receipt').textContent='';$('clear').click();$('intent').onchange();task(times)()}
+$('erase').onclick=task(async()=>{await api('erase',{id});$('reset').click();$('notice').textContent='Enquiry erased.'})
+function lock(){access='';$('dashboard').hidden=true;$('login').hidden=false;for(const k of ['records','metrics','activity'])$(k).replaceChildren()}
+$('home').onclick=()=>{lock();$('portal').hidden=false;$('admin').hidden=true;task(times)()}
+$('desk').onclick=()=>{$('portal').hidden=true;$('admin').hidden=false}
+$('logout').onclick=lock
+async function refresh(){
+ const d=await api('report',{})
+ $('login').hidden=true;$('dashboard').hidden=false
+ $('metrics').replaceChildren();$('records').replaceChildren()
+ for(const value of [d.leads.length+' enquiries',d.visits+' visits',d.conversion+'% enrolled',d.errors.length+' pending sync']){
+ const el=document.createElement('div');el.className='stat';el.textContent=value;$('metrics').append(el)}
+ for(const l of d.leads){
+ const row=document.createElement('section')
+ for(const t of [l.parent_name+' · '+l.lead_status,l.summary+' · '+l.priority+' priority',l.assigned_counsellor||'Unassigned',l.slot?'Visit · '+l.slot:'',l.next_action+' · '+(l.next_followup_at||'No reminder'),d.errors.find(e=>e.id===l.id)?.reason]){
+ if(t){const p=document.createElement('p');p.textContent=t;row.append(p)}}
+ const action=(label,op,data)=>{const button=document.createElement('button');button.textContent=label
+ button.onclick=task(async()=>{await api(op,{id:l.id,...data});await refresh()});row.append(button)}
+ const stage=options.stages[options.stages.indexOf(l.lead_status)+1]
+ for(const owner of ['Anita','Ravi'])action('Assign '+owner,'assign',{owner})
+ if(stage)action('Move to '+stage,'advance',{stage})
+ $('records').append(row)
+ }
+ $('activity').textContent=d.events.slice().reverse().map(e=>e.at.slice(11,16)+' UTC · '+e.id.slice(0,6)+' · '+e.type).join('\n')
+}
+$('login').onsubmit=task(async()=>{access=$('token').value;$('token').value='';await refresh()})
+$('refresh').onclick=task(refresh)
+for(const op of ['simulate','retry'])$(op).onclick=task(async()=>{const d=await api(op,{});await refresh();$('notice').textContent=d.count+' processed'})
+task(async()=>{await times();for(const [key,values] of Object.entries({parent:options.families,grade:options.grades,session:options.sessions}))fill(key,values);$('grade').value='Class 5';render()})()
