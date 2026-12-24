@@ -15,7 +15,8 @@ export function sheetRow(l){
  return [date(l.created_at),'demo-'+l.id,'अGyan360 · Sunrise Demo School',language,l.parent_name,'TEST-'+(i===4?0:i),l.grade_interest,'',!!l.slot,l.slot?date(l.slot):'','Admissions',!!l.assigned_counsellor,l.grade_interest+' · '+l.academic_session+' · '+(l.preferred_contact_channel==='none'?'No contact':'Demo only'),l.lead_status,'','','','','','Disabled',false,true,'',!!l.slot,false,stages.indexOf(l.lead_status)>=6]
 }
 export async function sync(client,lead,remove=false){
- const row=sheetRow(lead),key=row[1]
+ if(remove&&!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(lead?.id||''))throw Error('Invalid synthetic lead ID')
+ const row=remove?null:sheetRow(lead),key=remove?'demo-'+lead.id:row[1]
  const all=await client.read()
  if(JSON.stringify(all[0])!==JSON.stringify(headers))throw Error('Schema mismatch')
  const matches=all.flatMap((r,i)=>r[1]===key?[i]:[])
