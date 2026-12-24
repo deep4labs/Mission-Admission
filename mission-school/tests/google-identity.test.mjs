@@ -54,3 +54,41 @@ test('Synthetic sheet upsert is replay-safe and verifies Google readback',async(
  assert.equal(await sync(client,{...lead,lead_status:'Contacted'}),'updated')
  assert.equal(await sync(client,lead,true),'removed')
 })
+
+test('Free-plan service account file sends a Sheets-only JWT and caches the access token',async()=>{
+ const {generateKeyPairSync}=await import('node:crypto')
+ const {secretFile}=await import('../integrations/google.mjs')
+ const {privateKey}=generateKeyPairSync('rsa',{modulusLength:2048,privateKeyEncoding:{type:'pkcs8',format:'pem'},publicKeyEncoding:{type:'spki',format:'pem'}})
+ const env={APP_ENV:'staging',STAGING_SHEET_ID:'18ZATt__e4Y9DwWyVi7BWn_4x7_MvETN-GSluoHAUqnU',STAGING_GOOGLE_ACCOUNT_FILE:secretFile}
+ let auth=0,reads=0
+ const request=async(url,opts)=>{
+  if(url==='https://oauth2.googleapis.com/token'){
+   auth++
+   const jwt=new URLSearchParams(opts.body).get('assertion')
+   const claims=JSON.parse(Buffer.from(jwt.split('.')[1],'base64url'))
+   assert.equal(claims.iss,email)
+   assert.equal(claims.scope,'https://www.googleapis.com/auth/spreadsheets')
+   assert.equal(claims.aud,url)
+   return {ok:true,json:async()=>({access_token:'temporary-mock-token'})}
+  }
+  assert.ok(url.startsWith('https://sheets.googleapis.com/v4/spreadsheets/'+env.STAGING_SHEET_ID+'/'))
+  assert.equal(opts.headers.authorization,'Bearer temporary-mock-token')
+  reads++;return {ok:true,json:async()=>({values:[]})}
+ }
+ const read=path=>{assert.equal(path,secretFile);return JSON.stringify({type:'service_account',client_email:email,private_key:privateKey})}
+ const client=google(env,request,read)
+ await client.read();await client.read()
+ assert.equal(auth,1);assert.equal(reads,2)
+ assert.throws(()=>google({...env,STAGING_GOOGLE_ACCOUNT_FILE:'/untrusted/key.json'},request,read),/Invalid dedicated/)
+ assert.throws(()=>google({...env,STAGING_GOOGLE_ACCOUNT:'bad'},request,read),/Invalid dedicated/)
+})
+test('One-shot verification removes its synthetic row after an ambiguous write',async()=>{
+ const {verifySyntheticLead}=await import('../integrations/verify-render-google.mjs')
+ const headers=(await import('../integrations/headers.json',{with:{type:'json'}})).default
+ let rows=[headers],fail=true
+ const client={read:async()=>structuredClone(rows),write:async(n,row)=>{rows[n-1]=structuredClone(row);if(fail){fail=false;throw Error('Mock transport failure after write')}}}
+ await assert.rejects(()=>verifySyntheticLead(client),/Mock transport/)
+ assert.equal(rows.filter(row=>row[1]?.startsWith('demo-')).length,0)
+ await verifySyntheticLead(client)
+ assert.equal(rows.filter(row=>row[1]?.startsWith('demo-')).length,0)
+})

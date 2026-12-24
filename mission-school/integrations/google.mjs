@@ -1,5 +1,6 @@
 import {renderOidcToken} from './render-oidc.mjs'
 import {createSign,createHash} from 'node:crypto'
+import {readFileSync} from 'node:fs'
 import headers from './headers.json' with {type:'json'}
 import {families,stages} from '../apps/api/flow.mjs'
 import {grades,sessions} from '../packages/school-knowledge/demo.mjs'
@@ -30,13 +31,22 @@ export async function sync(client,lead,remove=false){
  return remove?'removed':matches.length?'updated':'created'
 }
 const encode=o=>Buffer.from(JSON.stringify(o)).toString('base64url')
-export function google(env,request=fetch){
+export const secretFile='/etc/secrets/mission-school-staging-google.json'
+export function hasGoogleIdentity(env){return !!(env.GOOGLE_APPLICATION_CREDENTIALS||env.STAGING_GOOGLE_ACCOUNT||env.STAGING_GOOGLE_ACCOUNT_FILE)}
+export function google(env,request=fetch,read=readFileSync){
  const id=env.STAGING_SHEET_ID
  if(!authorized(id)||env.APP_ENV!=='staging')throw Error('Disabled')
  const oidc=env.GOOGLE_APPLICATION_CREDENTIALS?renderOidcToken(env,request):null
- if(!oidc&&!env.STAGING_GOOGLE_ACCOUNT)throw Error('Dedicated staging Google identity missing')
- const serviceKey=oidc?null:JSON.parse(env.STAGING_GOOGLE_ACCOUNT)
- if(serviceKey&&(!serviceKey.client_email?.endsWith('.iam.gserviceaccount.com')||!serviceKey.private_key?.includes('PRIVATE KEY')))throw Error('Invalid service identity')
+ if(!oidc&&!hasGoogleIdentity(env))throw Error('Dedicated staging Google identity missing')
+ let serviceKey=null
+ if(!oidc){
+  try{
+   if(env.STAGING_GOOGLE_ACCOUNT_FILE&&env.STAGING_GOOGLE_ACCOUNT_FILE!==secretFile)throw Error()
+   if(env.STAGING_GOOGLE_ACCOUNT_FILE&&env.STAGING_GOOGLE_ACCOUNT)throw Error()
+   serviceKey=JSON.parse(env.STAGING_GOOGLE_ACCOUNT_FILE?read(secretFile,'utf8'):env.STAGING_GOOGLE_ACCOUNT)
+   if(serviceKey?.type!=='service_account'||!serviceKey.client_email?.endsWith('.iam.gserviceaccount.com')||!serviceKey.private_key?.includes('PRIVATE KEY'))throw Error()
+  }catch{throw Error('Invalid dedicated staging service identity')}
+ }
  const origin='https://oauth2.googleapis.com/token'
  let access,expires=0
  async function token(){

@@ -18,19 +18,19 @@ The adapter compares SHA-256 against the approved spreadsheet ID, refuses produc
 
 This requires Google Cloud IAM project permissions and an eligible Render workspace; do **not** upgrade a plan without approval. No paid service has been authorized.
 
-**Free-plan alternative:** create a dedicated service account in a Google Cloud project with the Google Sheets API enabled, **without project-wide editor or Drive permissions**, then share only the synthetic spreadsheet as Editor to that service account's email. Store the service-account JSON in **Render's staging-only secret environment variable** `STAGING_GOOGLE_ACCOUNT`; never paste it into GitHub, chat, workflows or logs. Rotate and delete the key after the demo. Set `STAGING_SHEET_ID` on staging only. Do not use your personal Google OAuth token.
+**Free-plan alternative:** create a dedicated service account in a Google Cloud project with the Google Sheets API enabled, **without project-wide editor or Drive permissions**, then share only the synthetic spreadsheet as Editor to that service account's email. Store the service-account JSON in **Render's staging-only secret environment variable** `STAGING_GOOGLE_ACCOUNT` or named secret file `mission-school-staging-google.json` with `STAGING_GOOGLE_ACCOUNT_FILE=/etc/secrets/mission-school-staging-google.json` (choose one method); never paste it into GitHub, chat, workflows or logs. Rotate and delete the key after the demo. Set `STAGING_SHEET_ID` on staging only. Do not use your personal Google OAuth token.
 
-The app supports either mode, but it cannot create Google Cloud identities through the available Google Drive/Sheets connection. It also cannot extract an OAuth token from your connected Chrome session. Browser tabs in Chat are read-only; Google Cloud setup requires an authorized interactive Work session or a Google Cloud IAM connector. Do not treat the ordinary Google Sheets connector's successful read/write as proof of Render credentials.
+The app supports either mode, but it cannot create Google Cloud identities through the available Google Drive/Sheets connection. It also cannot extract an OAuth token from your connected Chrome session. Google Cloud setup requires an authorized interactive browser session or a Google Cloud IAM connector. If the first-time Cloud console requires a terms agreement, obtain explicit authorization without starting a billing trial. Do not treat the ordinary Google Sheets connector's successful read/write as proof of Render credentials.
 
 ## Acceptance verification (one synthetic lead, not a school family)
-Run `node integrations/verify-render-google.mjs` once in an authorized staging environment after the identity is installed. It must:
+Run `npm run verify:google` (which executes `node integrations/verify-render-google.mjs`) once in an authorized staging environment after the identity is installed. On a free Render instance without shell access, a temporary staging start command `npm run verify:google && npm start` can run the test as part of a deployment; confirm the sanitised PASS in logs, then restore the original start command `npm start`. Do not leave the verification command active for future restarts. A verification failure prevents the new instance from starting, so retain the previous live deployment and restore the original start command. It must:
 1. Authenticate the dedicated service identity.
 2. Create exactly one fictional Class 5 lead on the pinned sheet.
 3. Replay the same lead and confirm no duplicate row.
 4. Update its status and read it back.
 5. Delete the synthetic row and confirm its absence.
 
-The script does not print credentials, spreadsheet content, token values or student details. On a failed write, inspect and clean up the synthetic sheet before repeating the test. The program will refuse to run without staging credentials.
+The script does not print credentials, spreadsheet content, token values or student details. If a write response or readback fails after the write, the script attempts cleanup using only the generated lead ID. Inspect the isolated synthetic sheet before retrying a failed verification. The program will refuse to run without staging credentials.
 
 ## Important limitations
 This adapter is not yet invoked automatically by the live parent API. Do not claim automatic CRM synchronization until that application wiring and corresponding error-recovery checks have been deployed and tested. Existing staging SQLite CRM remains the source of the live synthetic demo. The Google sheet experiment is isolated from it. Production must remain untouched.
