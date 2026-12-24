@@ -15,3 +15,8 @@ Keep contact details in the old CRM. The proposed Supabase migration stores only
 ## Optional staging CRM mirrors
 
 The API may mirror consented demo leads to Google Sheets and Supabase when `APP_ENV=staging`. SQLite remains the durable local staging CRM. Supabase uses the server-only `SUPABASE_URL`, `SUPABASE_SECRET_KEY` (prefer a modern `sb_secret_...` key), and `SUPABASE_SCHOOL_ID` variables. Never place the secret key in browser code or source control. Apply `supabase/migrations/202612240002_school_crm_mirror.sql` only to a dedicated Mission School staging Supabase project; it creates an RLS-enabled table with no anon/authenticated access and grants only the server role. A successful REST upsert must return one row; the adapter exposes readback for verification and queues failed syncs for the existing retry operation. The migration is committed but has not been applied because the available free Supabase projects belong to other Agyan360 workloads and the organization is at its two-project free limit.
+
+
+## Live Gemini smoke verification
+
+Set `GEMINI_MODEL=gemini-3.5-flash-lite` and add a dedicated staging-only `GEMINI_API_KEY` as a Render secret. `GEMINI_VERIFY_ON_STARTUP=true` runs one synthetic Hindi Class 5 admissions question on service startup, checks for a non-empty Devanagari response, and logs only PASS/FAIL (never the reply or key). Turn the flag off after a successful verification. The check is staging-only and never runs in production.
