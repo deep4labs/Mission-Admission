@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {deriveConversationState} from '../packages/school-knowledge/conversation-state.mjs'
 
-const turns=(...items)=>items.map((text,i)=>({role:i%2?'model':'user',text}))
+const turns=(...items)=>items.flatMap((text,i)=>i?[{role:'model',text:'ठीक है।'},{role:'user',text}]:[{role:'user',text}])
 
 test('Hindi class admission, then fees follow-up preserves class and topic',()=>{
  const d=deriveConversationState(turns('कक्षा 5 में दाखिला चाहिए','कक्षा 5 समझ गई।','fees?'),'hi')
