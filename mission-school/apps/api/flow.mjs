@@ -1,0 +1,88 @@
+import {normalize,match,pilot} from '../../packages/crm-adapter/pilot.mjs'
+import {grades,languages,sessions} from '../../packages/school-knowledge/demo.mjs'
+export const stages=['New Enquiry','Contacted','Counselling','School Visit','Application','Document Verification','Admission Confirmed','Enrolled']
+export const families=['Mira Demo','Kabir Demo','Tara Demo','Dev Demo','Meera Demo']
+export function initial(){return {leads:[],mirror:{},errors:[],events:[],requests:[]}}
+export function slots(db,now){
+ const list=[]
+ for(let i=1;i<=7;i++){
+ const date=new Date(now+19800000+i*86400000)
+ if(date.getUTCDay()===0)continue
+ for(const hour of ['10','14']){
+ const s=date.toISOString().slice(0,10)+'T'+hour+':00:00+05:30'
+ if(!db.leads.some(l=>l.slot===s))list.push(s)
+ }}
+ return list
+}
+export function ensure(ok,message='Invalid request',code=400){
+ if(!ok)throw Object.assign(Error(message),{code})
+}
+export function report(db){
+ const leads=db.leads, enrolled=leads.filter(l=>l.lead_status===stages.at(-1)).length
+ return {leads,events:db.events.slice(-50),errors:db.errors,enrolled,conversion:Math.round(100*enrolled/(leads.length||1)),visits:leads.filter(l=>l.slot).length}
+}
+export function apply(db,op,b,now=Date.now()){
+ const at=new Date(now).toISOString(),future=h=>new Date(now+h*3600000).toISOString()
+ const event=(l,type)=>db.events.push({id:l.id,type,at})
+ const sync=(l,fail=false)=>{
+ l.updated_at=at
+ db.errors=db.errors.filter(e=>e.id!==l.id)
+ if(fail){db.errors.push({id:l.id,reason:'Simulated CRM timeout'});event(l,'Sync pending');return}
+ db.mirror[l.id]={...pilot(l),status:l.lead_status,updated_at:at}
+ event(l,'Demo CRM synced')
+ }
+ if(op==='intake'||op==='call'){
+ ensure(b.consent===true,'Storage consent required',403)
+ const i=families.indexOf(b.parent)
+ ensure(i>=0&&grades.includes(b.grade)&&sessions.includes(b.session)&&languages.includes(b.language)&&['none','phone','email'].includes(b.channel))
+ ensure(['enquiry','counsellor','visit'].includes(b.intent))
+ ensure(!b.student||b.studentConsent===true,'Student consent required',403)
+ const contact=normalize('900000000'+(i===4?0:i),'family'+i+'@example.invalid')
+ const candidate={...contact,session_id:b.session_id,parent_name:b.parent,student_name:b.student?'Student '+(i+1):null,grade_interest:b.grade,academic_session:b.session}
+ const status=match(db.leads,candidate)
+ ensure(status!=='conflict','Possible shared contact. Review separately.',409)
+ if(status==='duplicate')return {duplicate:true,id:db.leads.find(l=>l.session_id===b.session_id).id}
+ const l={...candidate,id:crypto.randomUUID(),project:'Mission School',brand:'अGyan360',language:b.language,lead_status:stages[0],source:op==='call'?'Missed call':'Portal',source_branch_or_env:'demo',consent_flag:true,consent_timestamp:at,preferred_contact_channel:b.channel,next_followup_at:b.channel==='none'?null:future(24),assigned_counsellor:null,created_at:at,priority:b.intent==='enquiry'?'Normal':'High',summary:b.grade+' · '+b.intent+' · '+b.session,next_action:'Review enquiry'}
+ db.leads.push(l);event(l,'Consent recorded');sync(l,b.fail===true)
+ return {id:l.id,duplicate:false}
+ }
+ if(op==='erase'||op==='retention'){
+ const remove=db.leads.filter(l=>op==='erase'?l.session_id===b.session_id:Date.parse(l.created_at)<=now-30*86400000)
+ for(const l of remove){
+ db.leads.splice(db.leads.indexOf(l),1);delete db.mirror[l.id]
+ for(const k of ['errors','events','requests'])db[k]=db[k].filter(e=>e.id!==l.id&&e.owner!==l.session_id)
+ }
+ if(remove.length)event({id:'anonymous'},'Removed '+remove.length+' expired or erased records')
+ return {removed:remove.length}
+ }
+ if(op==='retry'||op==='reconcile'||op==='due'){
+ let count=0
+ for(const l of db.leads){
+ if(op==='retry'&&db.errors.some(e=>e.id===l.id)){sync(l);count++}
+ if(op==='reconcile'&&db.mirror[l.id]?.updated_at!==l.updated_at&&!db.errors.some(e=>e.id===l.id)){db.errors.push({id:l.id,reason:'Review version mismatch'});count++}
+ if(op==='due'&&l.consent_flag&&l.preferred_contact_channel!=='none'&&l.next_followup_at&&Date.parse(l.next_followup_at)<=now&&(!l.last||now-Date.parse(l.last)>=86400000)){
+ event(l,'Simulated '+l.preferred_contact_channel+' reminder · '+l.next_action);l.last=at;l.next_followup_at=null;sync(l);count++
+ }}
+ return {count}
+ }
+ const l=db.leads.find(x=>x.id===b.id)
+ ensure(l&&(!b.session_id||l.session_id===b.session_id),'Enquiry unavailable',404)
+ if(op==='optout'){
+ l.preferred_contact_channel='none';l.next_followup_at=null;l.optout_at=at;event(l,'Contact stopped')
+ }else if(op==='book'){
+ if(l.slot===b.slot&&l.slot)return {slot:l.slot}
+ ensure(slots(db,now).includes(b.slot),'Choose a free slot',409)
+ l.slot=b.slot;l.next_action='Confirm attendance'
+ if(l.preferred_contact_channel!=='none')l.next_followup_at=new Date(Math.max(now,Date.parse(b.slot)-86400000)).toISOString()
+ event(l,'Visit reserved in demo calendar')
+ }else if(op==='handoff'){
+ ensure(['Anita','Ravi'].includes(b.owner))
+ l.assigned_counsellor=b.owner;l.priority='High';l.next_action='Counsellor review';event(l,'Simulated staff alert · '+b.owner)
+ }else if(op==='advance'){
+ const index=stages.indexOf(l.lead_status)+1
+ ensure(stages[index]&&b.stage===stages[index],'Refresh pipeline',409)
+ l.lead_status=b.stage;l.next_action=['','Arrange counselling','Plan visit','Start application','Complete application','Verify documents','Finish enrolment','Complete'][index]
+ l.next_followup_at=index===7||l.preferred_contact_channel==='none'?null:future(24);event(l,b.stage)
+ }else ensure(false,'Unknown action',404)
+ sync(l);return {id:l.id,slot:l.slot,status:l.lead_status}
+}
