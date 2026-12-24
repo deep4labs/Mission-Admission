@@ -124,7 +124,9 @@ test('30-day retention atomically replaces pending writes with deletions',async(
  assert.equal(state.outbox[0].remove,true)
  assert.equal((await root`select * from mission.audit_events where kind='erase'`).length,1)
 })
+const fixture=input
 test('HTTP staging uses PostgreSQL for intake and report',async t=>{
+ const input={...fixture,session_id:randomUUID()}
  const store=schoolStore(connection('mission_a'),schoolA,'staging')
  const server=build({APP_ENV:'staging'},{database:store})
  await new Promise(r=>server.listen(0,'127.0.0.1',r))
@@ -145,7 +147,8 @@ test('HTTP staging uses PostgreSQL for intake and report',async t=>{
 test('a failed queue insert rolls back both erasure and the audit mutation',async()=>{
  const auditCount=async()=>(await root`select id from mission.audit_events where kind='erase'`).length
  const beforeFailure=await auditCount()
- const {id}=await change(A,'intake')
+ const input={...fixture,session_id:randomUUID()}
+ const {id}=await change(A,'intake',input)
  await assert.rejects(A.transaction('same',async io=>{
   const state=await io.read()
   mutate(state,'erase',input,['sheets'])
@@ -156,4 +159,20 @@ test('a failed queue insert rolls back both erasure and the audit mutation',asyn
  assert.equal(restored.leads[0].id,id)
  assert.equal(restored.outbox[0].remove,false)
  assert.equal(await auditCount(),beforeFailure)
+})
+
+test('PostgreSQL retirement survives workspace removal and remains school-specific',async()=>{
+ const data={...fixture,session_id:randomUUID(),request_id:randomUUID(),parent:'Tara Demo'}
+ const submit=(store,scope,op,body)=>store.transaction(scope,async io=>{
+  const state=await io.read()
+  const result=mutate(state,op,body,[])
+  await io.save(state,op)
+  return result
+ })
+ await submit(A,'original','intake',data)
+ await submit(A,'original','erase',data)
+ assert.equal((await A.scopes()).includes('original'),false)
+ await assert.rejects(submit(A,'fresh','intake',{...data,session_id:randomUUID()}),{code:409})
+ await assert.rejects(submit(A,'fresh','call',{...data,request_id:randomUUID()}),{code:409})
+ assert.ok((await submit(B,'fresh','intake',data)).id)
 })

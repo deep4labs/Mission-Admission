@@ -1,3 +1,4 @@
+import {checkKeys,rejectReplay} from '../../apps/api/replay.mjs'
 // अGyan360 isolated staging store. A browser workspace can only address its own records.
 import {DatabaseSync} from 'node:sqlite'
 import {initial} from '../../apps/api/flow.mjs'
@@ -6,6 +7,7 @@ export function staging(path){
  sql.exec(`
  PRAGMA foreign_keys=ON;
  PRAGMA journal_mode=WAL;
+ CREATE TABLE IF NOT EXISTS erased_intake_keys(fingerprint TEXT PRIMARY KEY);
  CREATE TABLE IF NOT EXISTS workspaces(
    scope TEXT PRIMARY KEY, touched INTEGER NOT NULL, state TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS admission_leads(
@@ -29,9 +31,11 @@ export function staging(path){
  if(!row)return initial()
  return {...JSON.parse(row.state),mirror:Object.fromEntries(fetchRows.all(scope).map(r=>[r.call_id,JSON.parse(r.payload)]))}
  }
- function save(scope,{mirror,...state}){
+ function save(scope,{mirror,erasedKeys=[],[checkKeys]:checks=[],...state}){
  sql.exec('BEGIN IMMEDIATE')
  try{
+ for(const key of checks)if(sql.prepare('SELECT 1 FROM erased_intake_keys WHERE fingerprint=?').get(key))rejectReplay()
+ for(const key of erasedKeys)sql.prepare('INSERT OR IGNORE INTO erased_intake_keys VALUES(?)').run(key)
  if(!state.leads.length&&!state.outbox?.length){
  sql.prepare('DELETE FROM workspaces WHERE scope=?').run(scope)
  }else{

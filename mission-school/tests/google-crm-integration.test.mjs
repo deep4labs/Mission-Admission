@@ -74,8 +74,16 @@ test('staging intake mirrors one synthetic lead to Sheets and prevents duplicate
  assert.equal(report.crmRows,0)
  assert.equal(report.leads.length,0)
  assert.equal(report.errors[0].reason,'Google Sheets deletion pending')
+ async function replay(){
+  const response=await original(base+'/api/intake',{method:'POST',headers:{cookie,'Content-Type':'application/json'},body:JSON.stringify({session_id,request_id:randomUUID(),parent:'Mira Demo',grade:'Class 5',intent:'enquiry',session:'2027–28',language:'hi',consent:true,channel:'none'})})
+  assert.equal(response.status,409)
+  assert.equal((await post('report')).leads.length,0)
+ }
+ await replay()
  offline=false
  assert.equal((await post('retry')).count,1)
+ await replay()
+ assert.equal(rows.length,2)
  assert.equal(rows[1].every(cell=>cell===''),true)
  assert.equal((await post('retry')).count,0)
 })

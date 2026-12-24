@@ -1,3 +1,4 @@
+import {keys,checkKeys,rejectReplay,remember,retire} from './replay.mjs'
 import {randomUUID} from 'node:crypto'
 import {google,hasGoogleIdentity,sync} from '../../integrations/google.mjs'
 import {supabase,hasSupabase} from '../../integrations/supabase-crm.mjs'
@@ -47,8 +48,16 @@ function migrate(db){
 export function mutate(db,op,input,providers,now=Date.now()){
  migrate(db)
  const before=new Map(db.leads.map(l=>[l.id,JSON.stringify(l)]))
+ const intake=op==='intake'||op==='call'
+ const ids=intake&&input.session_id?keys(input.session_id,input.request_id):[]
+ if(ids.some(key=>db.erasedKeys?.includes(key)))rejectReplay()
+ const previousRequests=db.requests
  const failed=new Set(db.errors.filter(e=>e.reason==='Simulated CRM timeout').map(e=>e.id))
  const result=apply(db,op,input,now)
+ if(intake){
+  db[checkKeys]=ids
+  remember(db,result.id,ids)
+ }
  for(const lead of db.leads){
   const id=lead.id,changed=before.get(id)!==JSON.stringify(lead)||(op==='retry'&&failed.has(id))
   before.delete(id)
@@ -57,7 +66,8 @@ export function mutate(db,op,input,providers,now=Date.now()){
   db.targets[id]=[...targets]
   for(const provider of targets)enqueue(db,id,provider,false)
  }
- for(const id of before.keys()){
+ for(const [id,previous] of before){
+  retire(db,JSON.parse(previous),previousRequests)
   const targets=new Set([...providers,...(db.targets[id]||[]),...db.outbox.filter(j=>j.id===id).map(j=>j.provider)])
   for(const provider of targets)enqueue(db,id,provider,true)
   delete db.targets[id]

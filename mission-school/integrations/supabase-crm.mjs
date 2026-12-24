@@ -1,3 +1,4 @@
+import {checkKeys,rejectReplay} from '../apps/api/replay.mjs'
 // Server-only Supabase CRM mirror. Requires a staging-only sb_secret key.
 const required=['SUPABASE_URL','SUPABASE_SECRET_KEY','SUPABASE_SCHOOL_ID']
 export function hasSupabase(env=process.env){return env.APP_ENV==='staging'&&required.every(k=>typeof env[k]==='string'&&env[k].trim())}
@@ -67,7 +68,14 @@ export function schoolStore(sql,school,environment){
     return state
    }
    async function save(state,kind){
-    const {leads,mirror,outbox=[],...metadata}=state
+    const {leads,mirror,outbox=[],erasedKeys=[],[checkKeys]:checks=[],...metadata}=state
+    // Serialize matching identities across workspace changes as well as retries.
+    for(const key of [...new Set([...checks,...erasedKeys])].sort())
+     await tx`select pg_advisory_xact_lock(hashtextextended(${school+':replay:'+key},0))`
+    if(checks.length&&(await tx`select 1 from mission.erased_intake_keys
+      where school=${school} and fingerprint=any(${checks}::text[]) limit 1`).length)rejectReplay()
+    if(erasedKeys.length)await tx`insert into mission.erased_intake_keys(school,fingerprint)
+      select ${school}::uuid,unnest(${erasedKeys}::text[]) on conflict do nothing`
     await tx`insert into mission.workspaces(school,scope,metadata) values(${school},${scope},${tx.json(metadata)})
      on conflict(school,scope) do update set metadata=excluded.metadata`
     const ids=leads.map(l=>l.id)
