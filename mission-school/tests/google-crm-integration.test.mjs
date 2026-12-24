@@ -13,7 +13,7 @@ test('staging intake mirrors one synthetic lead to Sheets and prevents duplicate
  const sheetId='18ZATt__e4Y9DwWyVi7BWn_4x7_MvETN-GSluoHAUqnU'
  const email='mission-school-stage@example-project.iam.gserviceaccount.com'
  const env={APP_ENV:'staging',STAGING_DB:path,STAGING_SHEET_ID:sheetId,STAGING_GOOGLE_ACCOUNT:JSON.stringify({type:'service_account',client_email:email,private_key:privateKey})}
- let rows=[headers]
+ let rows=[headers],offline=false
  const original=globalThis.fetch
  globalThis.fetch=async(url,options={})=>{
   const target=String(url)
@@ -27,6 +27,7 @@ test('staging intake mirrors one synthetic lead to Sheets and prevents duplicate
   assert.ok(target.startsWith('https://sheets.googleapis.com/v4/spreadsheets/'+sheetId+'/'))
   assert.equal(options.headers.authorization,'Bearer mock-staging-token')
   if(options.method==='PUT'){
+   if(offline)throw Error('network unavailable')
    const match=/Admission_Leads!A(\d+):Z\d+/.exec(target)
    rows[Number(match[1])-1]=JSON.parse(options.body).values[0]
    return {ok:true,json:async()=>({})}
@@ -54,4 +55,27 @@ test('staging intake mirrors one synthetic lead to Sheets and prevents duplicate
  assert.equal(second.id,first.id)
  assert.equal(rows.length,2)
  assert.equal(rows.filter(row=>row[1]==='demo-'+first.id).length,1)
+ const {slots}=await options.json()
+ async function post(op,b={}){
+  const response=await original(base+'/api/'+op,{method:'POST',headers:{cookie,'Content-Type':'application/json'},body:JSON.stringify({session_id,request_id:randomUUID(),id:first.id,...b})})
+  assert.equal(response.status,200)
+  return response.json()
+ }
+ await post('handoff',{owner:'Anita'})
+ await post('book',{slot:slots[0]})
+ assert.equal(rows[1][8],true)
+ assert.equal(rows[1][9],new Date(slots[0]).toISOString())
+ assert.equal(rows[1][11],true)
+ assert.equal((await intake()).slot,slots[0])
+ assert.equal(rows.length,2)
+ offline=true
+ assert.equal((await post('erase')).pendingDeletes,1)
+ const report=await post('report')
+ assert.equal(report.crmRows,0)
+ assert.equal(report.leads.length,0)
+ assert.equal(report.errors[0].reason,'Google Sheets deletion pending')
+ offline=false
+ assert.equal((await post('retry')).count,1)
+ assert.equal(rows[1].every(cell=>cell===''),true)
+ assert.equal((await post('retry')).count,0)
 })

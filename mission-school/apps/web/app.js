@@ -152,7 +152,7 @@ $('lead').onsubmit=task(async()=>{
 })
 $('optout').onclick=task(async()=>{await api('optout',{id});$('receipt').textContent='Contact stopped. No further reminders.'})
 $('reset').onclick=()=>{delete sessionStorage.lead;id=null;sid=sessionStorage.sid=uuid();$('lead').reset();$('ai').checked=false;$('grade').value='Class 5';$('receipt').textContent='';$('clear').click();$('intent').onchange();step(0);task(times)()}
-$('erase').onclick=task(async()=>{await api('erase',{id});$('reset').click();$('notice').textContent='Enquiry erased.'})
+$('erase').onclick=task(async()=>{const result=await api('erase',{id});$('reset').click();$('notice').textContent=result.pendingDeletes?'Erased locally. Remote deletion pending in this workspace.':'Enquiry erased.'})
 let reportData,deskVersion=0
 function lock(){
  deskVersion++
@@ -183,7 +183,7 @@ async function refresh(){
  reportData=d
  $('login').hidden=true;$('dashboard').hidden=false
  $('metrics').replaceChildren();$('records').replaceChildren()
- for(const value of [d.leads.length+(d.leads.length===1?' enquiry':' enquiries'),...(d.storage==='SQLite'?[d.crmRows+(d.crmRows===1?' CRM row':' CRM rows')]:[]),d.visits+(d.visits===1?' visit':' visits'),d.conversion+'% enrolled',d.errors.length+' pending sync']){
+ for(const value of [d.leads.length+(d.leads.length===1?' enquiry':' enquiries'),...(d.storage==='SQLite'?[d.crmRows+(d.crmRows===1?' CRM row':' CRM rows')]:[]),d.visits+(d.visits===1?' visit':' visits'),d.conversion+'% enrolled',d.errors.filter(e=>!e.reason.endsWith('deletion pending')).length+' pending sync',d.errors.filter(e=>e.reason.endsWith('deletion pending')).length+' pending deletions']){
  const el=document.createElement('div');el.className='stat';el.textContent=value;$('metrics').append(el)}
  for(const [id,field] of [['byGrade','grade_interest'],['byLanguage','language'],['byLanguage','preferred_contact_channel']]){
   const target=$(id)

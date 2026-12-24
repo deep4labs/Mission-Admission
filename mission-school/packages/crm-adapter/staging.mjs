@@ -32,7 +32,7 @@ export function staging(path){
  function save(scope,{mirror,...state}){
  sql.exec('BEGIN IMMEDIATE')
  try{
- if(!state.leads.length){
+ if(!state.leads.length&&!state.outbox?.length){
  sql.prepare('DELETE FROM workspaces WHERE scope=?').run(scope)
  }else{
  sql.prepare('INSERT INTO workspaces VALUES(?,?,?) ON CONFLICT(scope) DO UPDATE SET touched=excluded.touched,state=excluded.state').run(scope,Date.now(),JSON.stringify(state))

@@ -7,9 +7,9 @@ import {initial,apply,slots,report,ensure,stages,families} from './flow.mjs'
 import {grades,sessions,languages,counsel} from '../../packages/school-knowledge/demo.mjs'
 import {deriveConversationState} from '../../packages/school-knowledge/conversation-state.mjs'
 import {generate} from '../../packages/ai-counsellor/gemini.mjs'
-import {google, sync as syncGoogleLead, hasGoogleIdentity} from '../../integrations/google.mjs'
+import {google} from '../../integrations/google.mjs'
 import {verifySyntheticLead} from '../../integrations/verify-render-google.mjs'
-import {supabase, hasSupabase} from '../../integrations/supabase-crm.mjs'
+import {mirrors,worker,mutate,pending} from './outbox.mjs'
 import {hasN8nImport, importStagingWorkflows} from '../../integrations/n8n-import.mjs'
 import {verifyHindiGemini} from '../../integrations/verify-gemini.mjs'
 const hash=x=>createHash('sha256').update(x).digest()
@@ -23,19 +23,24 @@ export function build(env=process.env){
  if(file){writeFileSync(file+'.tmp',JSON.stringify(next),{mode:0o600});renameSync(file+'.tmp',file)}
  db=next
  }
- function cleanup(){
- if(store){
- for(const scope of store.scopes()){
- const record=store.read(scope)
- if(apply(record,'retention',{}).removed)store.save(scope,record)
+ const clients=mirrors(env),providers=Object.keys(clients)
+ const read=scope=>store?store.read(scope):db
+ const save=(scope,next)=>store?store.save(scope,next):commit(next)
+ const queue=worker(clients,read,save)
+ function sweep(retention){
+  for(const scope of store?store.scopes():[null]){
+   const record=structuredClone(read(scope))
+   if(retention){
+    const legacy=record.errors.length
+    const result=mutate(record,'retention',{},providers)
+    if(result.removed||legacy!==record.errors.length)save(scope,record)
+   }
+   if(record.outbox?.some(j=>j.after<=Date.now()))void queue.drain(scope)
+  }
  }
- return
- }
- const next=structuredClone(db)
- if(apply(next,'retention',{}).removed)commit(next)
- }
- cleanup()
- const timer=setInterval(cleanup,3600000);timer.unref()
+ sweep(true)
+ const timer=setInterval(()=>sweep(true),3600000);timer.unref()
+ const retryTimer=setInterval(()=>sweep(false),30000);retryTimer.unref()
  const rates=new Map()
  const server=http.createServer(async(req,res)=>{
  res.setHeader('Cache-Control','no-store')
@@ -85,10 +90,11 @@ export function build(env=process.env){
  if(!privileged||['intake','call','optout','book','handoff'].includes(op))ensure(uuid(b.session_id),'Session required')
  else delete b.session_id
  const partition=job?'automation':scope
- if(store)db=store.read(partition)
+ const current=read(partition)
  if(op==='report'){
- const view=report(db)
- return out({...view,crmRows:Object.keys(db.mirror).length,storage:store?'SQLite':'simulation'})
+ const view=report(current)
+ view.errors=[...view.errors,...pending(current)]
+ return out({...view,crmRows:Object.keys(current.mirror).length,storage:store?'SQLite':'simulation'})
  }
  if(op==='chat'){
  ensure(languages.includes(b.language)&&Array.isArray(b.history)&&b.history.length<=20&&b.history.at(-1)?.role==='user')
@@ -114,68 +120,26 @@ export function build(env=process.env){
  }
  ensure(uuid(b.request_id),'Request ID required')
  const owner=b.session_id||'staff',digest=hash(JSON.stringify([op,b])).toString('hex')
- const old=db.requests.find(x=>x.owner===owner&&x.key===b.request_id)
+ const old=current.requests.find(x=>x.owner===owner&&x.key===b.request_id)
  if(old){ensure(old.digest===digest,'Request ID reused',409);return out(old.result)}
- const next=structuredClone(db)
- const before=op==='erase'?next.leads.filter(l=>l.session_id===b.session_id):op==='retention'?next.leads.filter(l=>Date.parse(l.created_at)<=now-30*86400000):[]
- const result=op==='assign'?apply(next,'handoff',b,now):op==='simulate'?apply(next,'due',{},now+25*3600000):apply(next,op,b,now)
- // SQLite remains the durable staging CRM. Google Sheets is an isolated, consented
- // mirror: failures are queued locally and never turn a successful intake into data loss.
- if(hasGoogleIdentity(env)&&env.APP_ENV==='staging'){
-  let client=null
-  try{client=google(env)}catch{}
-  const changed=result.id?next.leads.filter(l=>l.id===result.id):[]
-  const removed=['erase','retention'].includes(op)?before:[]
-  for(const lead of [...changed,...removed]){
-   try{
-    if(!client)throw Error('Google identity unavailable')
-    await syncGoogleLead(client,lead,removed.includes(lead))
-   }catch{
-    next.errors=next.errors.filter(e=>e.id!==lead.id)
-    next.errors.push({id:lead.id,reason:'Google Sheets sync pending'})
-   }
-  }
-  if(op==='retry'){
-   let synced=0
-   for(const pending of [...next.errors].filter(e=>e.reason==='Google Sheets sync pending')){
-    const lead=next.leads.find(l=>l.id===pending.id)
-    if(!lead||!client)continue
-    try{await syncGoogleLead(client,lead);next.errors=next.errors.filter(e=>e.id!==lead.id);synced++}catch{}
-   }
-   result.count=(result.count||0)+synced
-  }
- }
- if(hasSupabase(env)){
-  let client=null
-  try{client=supabase(env)}catch{}
-  const changed=result.id?next.leads.filter(l=>l.id===result.id):[]
-  const removed=op==='erase'?before:[]
-  for(const lead of [...changed,...removed]){
-   try{
-    if(!client)throw Error('Supabase identity unavailable')
-    await client.sync(lead,{remove:removed.includes(lead)})
-    next.errors=next.errors.filter(e=>!(e.id===lead.id&&e.reason==='Supabase CRM sync pending'))
-   }catch{
-    next.errors=next.errors.filter(e=>!(e.id===lead.id&&e.reason==='Supabase CRM sync pending'))
-    next.errors.push({id:lead.id,reason:'Supabase CRM sync pending'})
-   }
-  }
-  if(op==='retry'&&client){
-   let synced=0
-   for(const pending of [...next.errors].filter(e=>e.reason==='Supabase CRM sync pending')){
-    const lead=next.leads.find(l=>l.id===pending.id)
-    if(!lead)continue
-    try{await client.sync(lead);next.errors=next.errors.filter(e=>!(e.id===lead.id&&e.reason==='Supabase CRM sync pending'));synced++}catch{}
-   }
-   result.count=(result.count||0)+synced
-  }
- }
+ const next=structuredClone(current)
+ const result=mutate(next,op==='assign'?'handoff':op==='simulate'?'due':op,b,providers,op==='simulate'?now+25*3600000:now)
  if(op!=='erase')next.requests=[...next.requests.slice(-999),{key:b.request_id,digest,owner,result,id:result.id}]
- if(store)store.save(partition,next);else commit(next)
+ save(partition,next)
+ if(next.outbox.length){
+  const synced=await queue.drain(partition,op==='retry')
+  const latest=structuredClone(read(partition))
+  if(op==='retry'){
+   result.count+=synced
+   const saved=latest.requests.find(r=>r.key===b.request_id&&r.owner===owner)
+   if(saved){saved.result=result;save(partition,latest)}
+  }
+  if(op==='erase'||op==='retention')result.pendingDeletes=latest.outbox?.filter(j=>j.remove).length||0
+ }
  out(result)
  }catch(e){out({error:e.code>=400&&e.code<=599?e.message:'Unable to process request'},Number.isInteger(e.code)&&e.code>=400&&e.code<=599?e.code:e instanceof SyntaxError?400:500)}
  })
- server.on('close',()=>{clearInterval(timer);store?.close()})
+ server.on('close',()=>{clearInterval(timer);clearInterval(retryTimer);queue.close();store?.close()})
  return server
 }
 if(process.argv[1]===fileURLToPath(import.meta.url)){
