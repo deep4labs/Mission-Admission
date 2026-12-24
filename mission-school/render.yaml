@@ -1,7 +1,9 @@
 services:
   - type: web
-    name: agyan360-mission-school-demo
+    name: agyan360-mission-school-staging
     runtime: node
+    plan: free
+    region: singapore
     branch: feature/mission-school-agyan360
     rootDir: mission-school
     autoDeploy: false
@@ -10,7 +12,11 @@ services:
     healthCheckPath: /healthz
     envVars:
       - key: APP_ENV
-        value: demo
+        value: staging
+      - key: NODE_VERSION
+        value: "24.14.0"
+      - key: STAGING_DB
+        value: /tmp/mission-school.sqlite
       - key: ADMIN_TOKEN
         generateValue: true
       - key: AUTOMATION_TOKEN
