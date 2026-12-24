@@ -17,3 +17,8 @@ Import each JSON independently as inactive. Replace demo.invalid with the approv
 |10|Remove a mirror entry in an isolated test fixture|Queue mismatch|
 
 The API owns validation and all business rules. WF09 only stops contact. Erasure and retention are separate server actions. WF10 compares local versions only. The automated test parses exports, runs preparation code and exercises API examples. It cannot establish actual importability.
+
+
+## Live staging runtime status (24 December 2026)
+
+The existing free Render n8n service is `https://n8n-service-tztm.onrender.com` and its current image reports n8n **3.7.6**. The workflow exports above were authored against a target import test of **1.123.0**. They have **not** been imported into the live 3.7.6 runtime. The live n8n Postgres database currently reports zero workflows, zero API keys and zero executions. Do not claim workflow execution or activate these exports until node compatibility has been tested against a disposable copy of the current runtime and an authenticated n8n API session is available. The 10 exported examples are tested against the demo API by repository regression tests only; this is not n8n execution.
