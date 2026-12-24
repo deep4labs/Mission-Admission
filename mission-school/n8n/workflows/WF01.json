@@ -1,0 +1,117 @@
+{
+  "name": "अGyan360 WF01 Lead intake",
+  "nodes": [
+    {
+      "id": "59d34a14-1bc8-4b14-9eaa-146badfc6745",
+      "name": "Receive",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "path": "agyan360-demo-01",
+        "options": {}
+      },
+      "notes": "Use an inbound Header Auth credential",
+      "notesInFlow": true,
+      "webhookId": "fb86aa66-1584-49e3-9177-5ff3316de830"
+    },
+    {
+      "id": "80551ca4-f7dc-4708-8d5a-d3e0f7d2d7e1",
+      "name": "Prepare request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const b=$input.first().json.body;if(!b||typeof b.request_id!=='string'||b.request_id.length!==36)throw Error('Request ID required');return [{json:b}]"
+      },
+      "notes": "Keep the request ID stable on retry",
+      "notesInFlow": true
+    },
+    {
+      "id": "cf3f9804-c792-4a52-9eff-ae8efd16cde7",
+      "name": "Lead intake",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://demo.invalid/api/wf/01",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "notes": "API enforces permissions, validation and consent",
+      "notesInFlow": true,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "db92eb6a-a669-4484-be8d-6f3a5cee168b",
+      "name": "Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -340
+      ],
+      "parameters": {
+        "content": "## अGyan360 WF01 Lead intake\nSet demo host and Header Auth. Fail closed after two attempts. Synthetic input only.\n{\"session_id\":\"00000000-0000-4000-8000-000000000001\",\"parent\":\"Mira Demo\",\"grade\":\"Class 5\",\"intent\":\"enquiry\",\"session\":\"2027–28\",\"language\":\"hi\",\"consent\":true,\"channel\":\"email\",\"request_id\":\"a6b334d6-8e57-4761-9d4c-93045d1139a4\"}",
+        "width": 720,
+        "height": 240
+      },
+      "notes": "Setup",
+      "notesInFlow": true
+    }
+  ],
+  "connections": {
+    "Receive": {
+      "main": [
+        [
+          {
+            "node": "Prepare request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare request": {
+      "main": [
+        [
+          {
+            "node": "Lead intake",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  }
+}
