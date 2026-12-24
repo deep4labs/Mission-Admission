@@ -56,7 +56,7 @@ async function send(text,mode='text'){
  conversationState=d.state||conversationState;turns=[...history,{role:'model',text:d.reply,engine:d.engine}];render()
  if(options.grades.includes(d.grade))$('grade').value=d.grade
  if(d.session)$('session').value=d.session
- if(d.action==='visit'||d.state?.intent==='visit'||d.handoff){const visit=d.action==='visit'||d.state?.intent==='visit'||/visit|tour|विज़िट|स्कूल आना/i.test(text);$('intent').value=visit?'visit':'counsellor';$('intent').onchange();if(visit){$('times').hidden=false;$('lead').scrollIntoView({behavior:'smooth',block:'center'});$('slot').focus({preventScroll:true})}}
+ if(d.action==='visit'||d.handoff){const visit=d.action==='visit'||/visit|tour|विज़िट|स्कूल आना/i.test(text);$('intent').value=visit?'visit':'counsellor';$('intent').onchange();if(visit){$('times').hidden=false;$('lead').scrollIntoView({behavior:'smooth',block:'center'});$('slot').focus({preventScroll:true})}}
  $('question').value=''
  if(mode==='voice'&&'speechSynthesis'in window){
  const u=new SpeechSynthesisUtterance(d.reply);u.lang=$('language').value==='en'?'en-IN':'hi-IN';u.rate=.95;speechSynthesis.speak(u)}
