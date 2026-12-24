@@ -14,7 +14,19 @@ function task(fn){return async e=>{
  try{await fn()}catch(err){$('notice').textContent=err.message}
 }}
 function fill(key,list){$(key).replaceChildren(...list.map(v=>new Option(v,v)))}
+function localTime(v){return new Date(v).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})+' IST'}
+function appointment(l){
+ const stamp=t=>new Date(t).toISOString().replace(/[-:]/g,'').split('.')[0]+'Z'
+ const text=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//AGyan360//Mission School//EN','BEGIN:VEVENT','UID:'+l.id+'@mission-school.invalid','DTSTAMP:'+stamp(l.updated_at),'DTSTART:'+stamp(l.slot),'DTEND:'+stamp(Date.parse(l.slot)+1800000),'SUMMARY:अGyan360 - Fictional school visit','END:VEVENT','END:VCALENDAR',''].join('\r\n')
+ const link=document.createElement('a')
+ link.href='data:text/calendar;charset=utf-8,'+encodeURIComponent(text)
+ link.download='Mission-School-Visit.ics'
+ link.textContent='Download demo calendar event (.ics)'
+ return link
+}
 async function times(){options=await api('options');fill('slot',options.slots)
+ for(const item of $('slot').options)item.textContent=localTime(item.value)
+ if(!options.aiReady)$('aiLabel').hidden=true
  if(options.sandbox){
  $('token').hidden=true
  $('login').querySelector('button').textContent='View my demo workspace'
@@ -43,6 +55,7 @@ async function send(text,mode='text'){
  if(before!==sid)return
  turns=[...history,{role:'model',text:d.reply,engine:d.engine}];render()
  if(options.grades.includes(d.grade))$('grade').value=d.grade
+ if(d.session)$('session').value=d.session
  if(d.handoff){$('intent').value=/visit|tour|विज़िट/i.test(text)?'visit':'counsellor';$('intent').onchange()}
  $('question').value=''
  if(mode==='voice'&&'speechSynthesis'in window){
@@ -68,11 +81,12 @@ $('lead').onsubmit=task(async()=>{
  const answer=await api('intake',{...data,consent:$('consent').checked,student:$('student').checked,studentConsent:$('student').checked,fail:$('fail').checked})
  id=sessionStorage.lead=answer.id;render()
  $('receipt').textContent=answer.duplicate?'Existing enquiry found. Contact settings unchanged.':'Sample enquiry saved.'
+ if(answer.slot){$('receipt').textContent+=' Existing visit · '+localTime(answer.slot);return}
  if(data.intent!=='enquiry'&&!data.fail){
- await api('handoff',{id,owner:'Anita'});$('receipt').textContent+=' Assigned to Anita.'
+ if(!answer.owner)await api('handoff',{id,owner:'Anita'});$('receipt').textContent+=' Assigned to '+(answer.owner||'Anita')+'.'
  if(data.intent==='visit'){
  const result=await api('book',{id,slot:$('slot').value})
- $('receipt').textContent+=' Demo visit reserved · '+result.slot;await times()
+ $('receipt').textContent+=' Demo visit reserved · '+localTime(result.slot);await times()
  }}
  if(data.fail)$('receipt').textContent+=' Check sync queue in staff desk.'
 })
@@ -87,12 +101,13 @@ async function refresh(){
  const d=await api('report',{})
  $('login').hidden=true;$('dashboard').hidden=false
  $('metrics').replaceChildren();$('records').replaceChildren()
- for(const value of [d.leads.length+' enquiries',...(d.storage==='SQLite'?[d.crmRows+' CRM rows']:[]),d.visits+' visits',d.conversion+'% enrolled',d.errors.length+' pending sync']){
+ for(const value of [d.leads.length+(d.leads.length===1?' enquiry':' enquiries'),...(d.storage==='SQLite'?[d.crmRows+(d.crmRows===1?' CRM row':' CRM rows')]:[]),d.visits+(d.visits===1?' visit':' visits'),d.conversion+'% enrolled',d.errors.length+' pending sync']){
  const el=document.createElement('div');el.className='stat';el.textContent=value;$('metrics').append(el)}
  for(const l of d.leads){
  const row=document.createElement('section')
- for(const t of [l.parent_name+' · '+l.lead_status,l.summary+' · '+l.priority+' priority',l.assigned_counsellor||'Unassigned',l.slot?'Visit · '+l.slot:'',l.next_action+' · '+(l.next_followup_at||'No reminder'),d.errors.find(e=>e.id===l.id)?.reason]){
+ for(const t of [l.parent_name+' · '+l.lead_status,l.summary+' · '+l.priority+' priority',l.assigned_counsellor||'Unassigned',l.slot?'Visit · '+localTime(l.slot):'',l.next_action+' · '+(l.next_followup_at?localTime(l.next_followup_at):'No reminder'),d.errors.find(e=>e.id===l.id)?.reason]){
  if(t){const p=document.createElement('p');p.textContent=options.sandbox?t.replace('Simulated CRM timeout','Injected sync failure'):t;row.append(p)}}
+ if(l.slot)row.append(appointment(l),document.createElement('br'))
  const action=(label,op,data)=>{const button=document.createElement('button');button.textContent=label
  button.onclick=task(async()=>{await api(op,{id:l.id,...data});await refresh()});row.append(button)}
  const stage=options.stages[options.stages.indexOf(l.lead_status)+1]
