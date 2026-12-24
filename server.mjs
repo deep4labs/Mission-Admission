@@ -1,4 +1,4 @@
-import http from 'node:http';\nimport { appendLead } from './crm-sheets.mjs';
+import http from 'node:http';
 
 const page = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Mission Admission</title><style>body{font:18px system-ui;max-width:700px;margin:40px auto;padding:20px;background:#f4f7fa}button,input,select{font:inherit;padding:12px;margin:5px}#log{white-space:pre-wrap;background:white;padding:20px;min-height:150px}.muted{font-size:14px;color:#555}</style><h1>Mission Admission</h1><p>AI admissions receptionist • fictional school demo</p><select id="lang"><option value="hi-IN">Hindi / Hinglish</option><option value="en-IN">English</option></select><div id="log" aria-live="polite"></div><form id="form"><input id="msg" required placeholder="Ask about admissions"><button>Send</button></form><button id="mic" type="button">Speak</button><button id="stop" type="button">Stop audio</button><button id="clear" type="button">Clear conversation memory</button><p id="status"></p><p class="muted">This demo remembers recent conversation on this browser only. Clearing memory removes it from this device.</p><script>
 const $=id=>document.getElementById(id);
@@ -27,7 +27,7 @@ $('clear').onclick=()=>{history=[];localStorage.removeItem(storageKey);render();
 
 const server=http.createServer(async(req,res)=>{
  const json=(code,data)=>{res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data))};
- if(req.url==='/healthz')return json(200,{ok:true,geminiConfigured:!!process.env.GEMINI_API_KEY,memoryMode:'browser-local'});\n if(req.url==='/api/lead'&&req.method==='POST'){\n  try{let body='';for await(const chunk of req){body+=chunk;if(body.length>12000)return json(413,{error:'Request too large'})}const lead=JSON.parse(body);const result=await appendLead(lead);return json(201,result)}catch(e){return json(503,{error:e.message||'CRM save failed'})}\n }
+ if(req.url==='/healthz')return json(200,{ok:true,geminiConfigured:!!process.env.GEMINI_API_KEY,memoryMode:'browser-local'});
  if(req.url==='/'&&req.method==='GET'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(page)}
  if(req.url!=='/api/chat'||req.method!=='POST')return json(404,{error:'Not found'});
  if(!process.env.GEMINI_API_KEY)return json(503,{error:'Gemini key not configured'});
