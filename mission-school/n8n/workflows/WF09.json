@@ -1,0 +1,117 @@
+{
+  "name": "अGyan360 WF09 Stop contact",
+  "nodes": [
+    {
+      "id": "90986ab6-cfa3-4c1a-9a5e-7f89263fd8a6",
+      "name": "Receive",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "path": "agyan360-demo-09",
+        "options": {}
+      },
+      "notes": "Use an inbound Header Auth credential",
+      "notesInFlow": true,
+      "webhookId": "574a6212-a9bb-4d48-ad14-d5e75170479a"
+    },
+    {
+      "id": "cd70d26b-7ad9-425e-92dd-61691f375bd6",
+      "name": "Prepare request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const b=$input.first().json.body;if(!b||typeof b.request_id!=='string'||b.request_id.length!==36)throw Error('Request ID required');return [{json:b}]"
+      },
+      "notes": "Keep the request ID stable on retry",
+      "notesInFlow": true
+    },
+    {
+      "id": "2a023a49-965a-45c9-8fa9-e9929fe27207",
+      "name": "Stop contact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://demo.invalid/api/wf/09",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "notes": "API enforces permissions, validation and consent",
+      "notesInFlow": true,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "45ebc71e-1fa9-40dc-9fc4-c51d992c8eec",
+      "name": "Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -340
+      ],
+      "parameters": {
+        "content": "## अGyan360 WF09 Stop contact\nSet demo host and Header Auth. Fail closed after two attempts. Synthetic input only.\n{\"session_id\":\"00000000-0000-4000-8000-000000000001\",\"id\":\"USE_WF01_RESULT_ID\",\"request_id\":\"24cdfc01-c952-495e-bbe5-4f7239e978ab\"}",
+        "width": 720,
+        "height": 240
+      },
+      "notes": "Setup",
+      "notesInFlow": true
+    }
+  ],
+  "connections": {
+    "Receive": {
+      "main": [
+        [
+          {
+            "node": "Prepare request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare request": {
+      "main": [
+        [
+          {
+            "node": "Stop contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  }
+}
