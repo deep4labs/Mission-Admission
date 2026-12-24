@@ -8,6 +8,7 @@ import {grades,sessions,languages,counsel} from '../../packages/school-knowledge
 import {generate} from '../../packages/ai-counsellor/gemini.mjs'
 import {google, sync as syncGoogleLead, hasGoogleIdentity} from '../../integrations/google.mjs'
 import {verifySyntheticLead} from '../../integrations/verify-render-google.mjs'
+import {supabase, hasSupabase} from '../../integrations/supabase-crm.mjs'
 const hash=x=>createHash('sha256').update(x).digest()
 const staff=['report','assign','advance','retry','reconcile','due','retention','simulate']
 const jobs=['','intake','chat','due','handoff','book','call','retry','report','optout','reconcile']
@@ -123,6 +124,31 @@ export function build(env=process.env){
     const lead=next.leads.find(l=>l.id===pending.id)
     if(!lead||!client)continue
     try{await syncGoogleLead(client,lead);next.errors=next.errors.filter(e=>e.id!==lead.id);synced++}catch{}
+   }
+   result.count=(result.count||0)+synced
+  }
+ }
+ if(hasSupabase(env)){
+  let client=null
+  try{client=supabase(env)}catch{}
+  const changed=result.id?next.leads.filter(l=>l.id===result.id):[]
+  const removed=op==='erase'?before:[]
+  for(const lead of [...changed,...removed]){
+   try{
+    if(!client)throw Error('Supabase identity unavailable')
+    await client.sync(lead,{remove:removed.includes(lead)})
+    next.errors=next.errors.filter(e=>!(e.id===lead.id&&e.reason==='Supabase CRM sync pending'))
+   }catch{
+    next.errors=next.errors.filter(e=>!(e.id===lead.id&&e.reason==='Supabase CRM sync pending'))
+    next.errors.push({id:lead.id,reason:'Supabase CRM sync pending'})
+   }
+  }
+  if(op==='retry'&&client){
+   let synced=0
+   for(const pending of [...next.errors].filter(e=>e.reason==='Supabase CRM sync pending')){
+    const lead=next.leads.find(l=>l.id===pending.id)
+    if(!lead)continue
+    try{await client.sync(lead);next.errors=next.errors.filter(e=>!(e.id===lead.id&&e.reason==='Supabase CRM sync pending'));synced++}catch{}
    }
    result.count=(result.count||0)+synced
   }
