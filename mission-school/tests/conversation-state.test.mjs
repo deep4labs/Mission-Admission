@@ -55,6 +55,7 @@ test('visit intent and known grade survive fees follow-up without resetting inte
  assert.equal(d.state.grade,'Class 5')
  assert.equal(d.state.intent,'visit')
  assert.equal(d.state.topic,'fees')
+ assert.equal(d.action,null)
 })
 
 test('language preference is explicit and never inferred from script alone',()=>{
