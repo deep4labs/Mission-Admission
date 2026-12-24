@@ -9,7 +9,8 @@ test('Supabase CRM requires staging-only server secret and upserts/readbacks one
  const rows=new Map(),original=globalThis.fetch
  globalThis.fetch=async(url,options)=>{
   assert.equal(new Headers(options.headers).get('apikey'),'sb_secret_test_only')
-  assert.equal(new Headers(options.headers).get('authorization'),'Bearer sb_secret_test_only')
+  assert.equal(new Headers(options.headers).get('authorization'),null)
+  assert.equal(new Headers(options.headers).get('authorization'),null)
   const u=new URL(url),id=u.searchParams.get('lead_id')?.replace('eq.','')
   if(options.method==='POST'){
    const value=JSON.parse(options.body)[0];rows.set(value.lead_id,value)
