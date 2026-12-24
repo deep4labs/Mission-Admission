@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: agyan360-mission-school-demo
+    runtime: node
+    branch: feature/mission-school-agyan360
+    rootDir: mission-school
+    autoDeploy: false
+    buildCommand: npm run check && npm test
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: APP_ENV
+        value: demo
+      - key: ADMIN_TOKEN
+        generateValue: true
+      - key: AUTOMATION_TOKEN
+        generateValue: true
