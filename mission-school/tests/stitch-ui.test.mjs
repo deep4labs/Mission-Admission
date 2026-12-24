@@ -23,7 +23,38 @@ test('Stitch screens retain reception, booking, staff navigation and explicit AI
  dom.get('ai').checked=true;await dom.get('home').click();await new Promise(r=>setImmediate(r));assert.equal(dom.get('ai').checked,true)
  mode='visit';dom.get('question').value='School visit';await dom.get('chat').onsubmit({preventDefault(){}})
  assert.equal(dom.get('booking').hidden,false);assert.equal(dom.get('intent').value,'visit');assert.equal(dom.get('times').hidden,false)
+ await dom.get('toVisit').click()
+ assert.equal(dom.get('familyStep').hidden,true)
+ assert.equal(dom.get('visitStep').hidden,false)
+ for(const [key,value] of Object.entries({parent:'Mira Demo',grade:'Class 5',session:'2027–28',intent:'visit',channel:'none',slot:options.slots[0]})){
+  dom.get(key).value=value
+  dom.get(key).selectedOptions=[{textContent:value}]
+ }
+ await dom.get('toConsent').click()
+ assert.equal(dom.get('consentStep').hidden,false)
+ assert.match(dom.get('summary').textContent,/Mira Demo · Class 5/)
+ assert.equal(dom.get('step2').attrs['aria-current'],'step')
+ await dom.get('editVisit').click()
+ assert.equal(dom.get('visitStep').hidden,false)
+ assert.equal(requests.some(x=>x.url.endsWith('/intake')),false)
  await dom.get('desk').click();assert.equal(dom.get('admin').hidden,false);assert.equal(dom.get('portal').hidden,true)
  await dom.get('staffHome').click();assert.equal(dom.get('reception').hidden,false)
  await dom.get('reset').click();await new Promise(r=>setImmediate(r));assert.equal(dom.get('ai').checked,false)
+})
+
+test('Stitch portrait is served under the existing same-origin policy',async t=>{
+ const {build}=await import('../apps/api/server.mjs')
+ const {createHash}=await import('node:crypto')
+ const server=build({})
+ await new Promise(r=>server.listen(0,'127.0.0.1',r))
+ t.after(()=>new Promise(r=>server.close(r)))
+ const origin='http://127.0.0.1:'+server.address().port
+ const page=await fetch(origin+'/')
+ assert.match(page.headers.get('content-security-policy'),/default-src 'self'/)
+ const css=await (await fetch(origin+'/style.css')).text()
+ assert.match(css,/--avatar:url\("\/aarohi.png"\)/)
+ const image=await fetch(origin+'/aarohi.png')
+ assert.equal(image.headers.get('content-type'),'image/png')
+ assert.equal(createHash('sha256').update(new Uint8Array(await image.arrayBuffer())).digest('hex'),
+  'e6d7b1d69a13140e16e46002c6b890b3d4030c34965dafe668665fb3421dd259')
 })

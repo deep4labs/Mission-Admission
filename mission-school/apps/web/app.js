@@ -26,7 +26,7 @@ function appointment(l){
 }
 async function times(){options=await api('options');$('ai').checked=!!options.aiReady&&$('ai').checked;fill('slot',options.slots)
  for(const item of $('slot').options)item.textContent=localTime(item.value)
- if(!options.aiReady)$('aiLabel').hidden=true
+ $('aiLabel').hidden=!options.aiReady
  if(options.sandbox){
  $('token').hidden=true
  $('login').querySelector('button').textContent='View my demo workspace'
@@ -54,50 +54,89 @@ function setVoice(state){
 }
 function showScreen(screen){
  if(screen!=='staff')lock()
+ if(screen!=='reception')$('stop').click()
  $('portal').hidden=screen==='staff'
  $('admin').hidden=screen!=='staff'
  $('reception').hidden=screen!=='reception'
  $('booking').hidden=screen!=='booking'
  for(const [id,target] of [['home','reception'],['bookingNav','booking'],['desk','staff']])$(id).setAttribute('aria-pressed',String(screen===target))
 }
-let busy=false
+function step(index){
+ for(const [i,key] of ['familyStep','visitStep','consentStep'].entries()){
+  $(key).hidden=i!==index
+  $('step'+i).classList.toggle('active',i===index)
+  $('step'+i).setAttribute('aria-current',i===index?'step':'false')
+ }
+ if(index===2){
+  const fields=['parent','grade','session','intent','channel']
+  if($('intent').value==='visit')fields.push('slot')
+  $('summary').textContent=fields.map(k=>$(k).selectedOptions[0]?.textContent).join(' · ')
+ }
+ $(['parent','intent','consent'][index]).focus()
+}
+function booking(intent){
+ $('intent').value=intent
+ $('intent').onchange()
+ showScreen('booking')
+ step(0)
+ window.scrollTo({top:0})
+}
+$('toVisit').onclick=$('editVisit').onclick=()=>step(1)
+$('toFamily').onclick=()=>step(0)
+$('toConsent').onclick=task(()=>{
+ if($('intent').value==='visit'&&!$('slot').value)throw Error('No free visits. Choose another next step.')
+ step(2)
+})
+let busy=false,recognition,voiceVersion=0,chatVersion=0
 async function send(text,mode='text'){
  if(busy||!text.trim())return
  busy=true
  setVoice('thinking')
  try{
- const before=sid
+ const before=sid,version=voiceVersion,chat=chatVersion
  const history=[...turns,{role:'user',text}].slice(-20)
  const d=await api('chat',{history,state:conversationState,language:$('language').value,mode,allowAI:$('ai').checked})
- if(before!==sid)return
+ if(before!==sid||chat!==chatVersion)return
  conversationState=d.state||conversationState;turns=[...history,{role:'model',text:d.reply,engine:d.engine}];render()
  if(options.grades.includes(d.grade))$('grade').value=d.grade
  if(d.session)$('session').value=d.session
- if(d.action==='visit'||d.handoff){const visit=d.action==='visit'||/visit|tour|विज़िट|स्कूल आना/i.test(text);$('intent').value=visit?'visit':'counsellor';$('intent').onchange();showScreen('booking');if(visit){$('times').hidden=false;$('lead').scrollIntoView({behavior:'smooth',block:'center'});$('slot').focus({preventScroll:true})}else{$('lead').scrollIntoView({behavior:'smooth',block:'center'})}}
+ if((d.action==='visit'||d.handoff)&&!$('reception').hidden){
+  booking(d.action==='visit'||/visit|tour|विज़िट|स्कूल आना/i.test(text)?'visit':'counsellor')
+ }
  $('question').value=''
- if(mode==='voice'&&'speechSynthesis'in window){
- const u=new SpeechSynthesisUtterance(d.reply);u.lang=$('language').value==='en'?'en-IN':'hi-IN';u.rate=.95;u.onend=u.onerror=()=>setVoice('ready');setVoice('speaking');speechSynthesis.speak(u)}
+ if(mode==='voice'&&version===voiceVersion&&'speechSynthesis'in window){
+ const u=new SpeechSynthesisUtterance(d.reply);u.lang=$('language').value==='en'?'en-IN':'hi-IN';u.rate=.95;u.onend=u.onerror=()=>{if(version===voiceVersion)setVoice('ready')};setVoice('speaking');speechSynthesis.speak(u)}
  }finally{busy=false;if(voiceState!=='speaking')setVoice('ready')}
 }
 $('memory').onchange=render
 $('chat').onsubmit=task(()=>send($('question').value))
-for(const button of $('chips').children)button.onclick=task(()=>send(button.textContent))
-$('stop').onclick=()=>{window.speechSynthesis?.cancel();setVoice('ready')}
+for(const button of $('chips').children)button.onclick=task(()=>send(button.dataset.question||button.textContent))
+$('stop').onclick=()=>{
+ voiceVersion++
+ const active=recognition
+ recognition=null
+ active?.abort()
+ window.speechSynthesis?.cancel();setVoice('ready')}
 $('mic').onclick=task(()=>{
  const R=window.SpeechRecognition||window.webkitSpeechRecognition
  if(!R)throw Error('Voice unavailable. Please type.')
- const r=new R();r.lang=$('language').value==='en'?'en-IN':'hi-IN'
- r.onresult=e=>task(()=>send(e.results[0][0].transcript,'voice'))()
- r.onstart=()=>setVoice('listening')
- r.onend=()=>{if(voiceState==='listening')setVoice('ready')}
- r.onerror=()=>{$('notice').textContent='Please retry or type your question.';setVoice('ready')}
+ if(busy)return
+ $('stop').click()
+ const r=recognition=new R();r.lang=$('language').value==='en'?'en-IN':'hi-IN'
+ r.onresult=e=>recognition===r&&task(()=>send(e.results[0][0].transcript,'voice'))()
+ r.onstart=()=>recognition===r&&setVoice('listening')
+ r.onend=()=>{if(recognition!==r)return;recognition=null;if(voiceState==='listening')setVoice('ready')}
+ r.onerror=()=>{if(recognition!==r)return;$('notice').textContent='Please retry or type your question.';setVoice('ready')}
  r.start()
 })
-$('clear').onclick=()=>{turns=[];conversationState={};$('memory').checked=false;render();$('stop').click()}
+$('clear').onclick=()=>{chatVersion++;turns=[];conversationState={};$('memory').checked=false;render();$('stop').click()}
 $('intent').onchange=()=>$('times').hidden=$('intent').value!=='visit'
 $('lead').onsubmit=task(async()=>{
  const data=Object.fromEntries(['parent','grade','language','session','intent','channel'].map(k=>[k,$(k).value]))
  data.fail=$('fail').checked
+ const slot=$('slot').value
+ $('submit').disabled=true
+ try{
  const answer=await api('intake',{...data,consent:$('consent').checked,student:$('student').checked,studentConsent:$('student').checked})
  id=sessionStorage.lead=answer.id;render()
  $('receipt').textContent=answer.duplicate?'Existing enquiry found. Contact settings unchanged.':'Sample enquiry saved.'
@@ -105,42 +144,116 @@ $('lead').onsubmit=task(async()=>{
  if(data.intent!=='enquiry'&&!data.fail){
  if(!answer.owner)await api('handoff',{id,owner:'Anita'});$('receipt').textContent+=' Assigned to '+(answer.owner||'Anita')+'.'
  if(data.intent==='visit'){
- const result=await api('book',{id,slot:$('slot').value})
+ const result=await api('book',{id,slot})
  $('receipt').textContent+=' Demo visit reserved · '+localTime(result.slot);await times()
  }}
  if(data.fail&&!answer.duplicate)$('receipt').textContent+=' CRM sync pending. Check sync queue in staff desk. No visit or callback was arranged.'
+ }finally{$('submit').disabled=false}
 })
 $('optout').onclick=task(async()=>{await api('optout',{id});$('receipt').textContent='Contact stopped. No further reminders.'})
-$('reset').onclick=()=>{delete sessionStorage.lead;id=null;sid=sessionStorage.sid=uuid();$('lead').reset();$('ai').checked=false;$('grade').value='Class 5';$('receipt').textContent='';$('clear').click();$('intent').onchange();task(times)()}
+$('reset').onclick=()=>{delete sessionStorage.lead;id=null;sid=sessionStorage.sid=uuid();$('lead').reset();$('ai').checked=false;$('grade').value='Class 5';$('receipt').textContent='';$('clear').click();$('intent').onchange();step(0);task(times)()}
 $('erase').onclick=task(async()=>{await api('erase',{id});$('reset').click();$('notice').textContent='Enquiry erased.'})
-function lock(){access='';$('dashboard').hidden=true;$('login').hidden=false;for(const k of ['records','metrics','activity'])$(k).replaceChildren()}
+let reportData,deskVersion=0
+function lock(){
+ deskVersion++
+ access=''
+ reportData=null
+ $('dashboard').hidden=true
+ $('login').hidden=false
+ $('lead-search').value=''
+ $('filter').value='all'
+ for(const k of ['records','metrics','activity','byGrade','byLanguage','empty'])$(k).replaceChildren()
+}
 $('home').onclick=()=>{showScreen('reception');task(times)()}
-$('bookingNav').onclick=$('bookFromReception').onclick=$('staffBooking').onclick=()=>{showScreen('booking');window.scrollTo({top:0,behavior:'smooth'})}
+$('bookingNav').onclick=$('staffBooking').onclick=()=>booking('visit')
+$('bookFromReception').onclick=()=>booking('enquiry')
 $('backReception').onclick=$('staffHome').onclick=$('home').onclick
-$('desk').onclick=()=>{showScreen('staff');window.scrollTo({top:0,behavior:'smooth'})}
-$('chooseCounsellor').onclick=()=>{$('intent').value='counsellor';$('intent').onchange();$('parent').focus()}
+$('desk').onclick=()=>{showScreen('staff');window.scrollTo({top:0})}
+$('chooseCounsellor').onclick=()=>booking('counsellor')
+$('walkIn').onclick=()=>{$('reset').click();booking('enquiry')}
+$('overview').onclick=()=>window.scrollTo({top:0})
+$('pipelineNav').onclick=()=>$('lead-search').focus()
+$('analyticsNav').onclick=()=>$('analytics').scrollIntoView({block:'center'})
 const brandLink=document.querySelector?.('.brand');if(brandLink)brandLink.onclick=e=>{e.preventDefault();$('home').click()}
 $('logout').onclick=lock
 async function refresh(){
+ const version=deskVersion
  const d=await api('report',{})
+ if(version!==deskVersion||$('admin').hidden)return
+ reportData=d
  $('login').hidden=true;$('dashboard').hidden=false
  $('metrics').replaceChildren();$('records').replaceChildren()
  for(const value of [d.leads.length+(d.leads.length===1?' enquiry':' enquiries'),...(d.storage==='SQLite'?[d.crmRows+(d.crmRows===1?' CRM row':' CRM rows')]:[]),d.visits+(d.visits===1?' visit':' visits'),d.conversion+'% enrolled',d.errors.length+' pending sync']){
  const el=document.createElement('div');el.className='stat';el.textContent=value;$('metrics').append(el)}
- for(const l of d.leads){
- const row=document.createElement('section')
- for(const t of [l.parent_name+' · '+l.lead_status,l.summary+' · '+l.priority+' priority',l.assigned_counsellor||'Unassigned',l.slot?'Visit · '+localTime(l.slot):'',l.next_action+' · '+(l.next_followup_at?localTime(l.next_followup_at):'No reminder'),d.errors.find(e=>e.id===l.id)?.reason]){
- if(t){const p=document.createElement('p');p.textContent=options.sandbox?t.replace('Simulated CRM timeout','Injected sync failure'):t;row.append(p)}}
- if(l.slot)row.append(appointment(l),document.createElement('br'))
- const action=(label,op,data)=>{const button=document.createElement('button');button.textContent=label
- button.onclick=task(async()=>{await api(op,{id:l.id,...data});await refresh()});row.append(button)}
- const stage=options.stages[options.stages.indexOf(l.lead_status)+1]
- for(const owner of ['Anita','Ravi'])action('Assign '+owner,'assign',{owner})
- if(stage)action('Move to '+stage,'advance',{stage})
- $('records').append(row)
+ for(const [id,field] of [['byGrade','grade_interest'],['byLanguage','language'],['byLanguage','preferred_contact_channel']]){
+  const target=$(id)
+  if(field!=='preferred_contact_channel')target.replaceChildren()
+  const groups={}
+  for(const lead of d.leads)(groups[lead[field]]??=[]).push(lead)
+  for(const [name,items] of Object.entries(groups)){
+   const label=document.createElement('label'),bar=document.createElement('progress')
+   bar.max=d.leads.length
+   bar.value=items.length
+   label.textContent=({hi:'हिन्दी',en:'English',hinglish:'Hinglish',none:'No contact',phone:'Phone',email:'Email'}[name]||name)+' · '+items.length
+   label.append(bar)
+   target.append(label)
+  }
+  if(!d.leads.length)target.textContent='No enquiries yet'
  }
+ pipeline()
  $('activity').textContent=d.events.slice().reverse().map(e=>e.at.slice(11,16)+' UTC · '+e.id.slice(0,6)+' · '+(options.sandbox?e.type.replace('Demo CRM synced','Staging CRM synced'):e.type)).join('\n')
 }
+function pipeline(){
+ if(!reportData)return
+ const {leads,errors}=reportData,query=$('lead-search').value.trim().toLowerCase()
+ const rows=$('records')
+ rows.replaceChildren()
+ for(const l of leads){
+  const failed=errors.filter(e=>e.id===l.id).map(e=>e.reason)
+  if(![l.parent_name,l.id].some(value=>value.toLowerCase().includes(query)))continue
+  if(!({all:true,visits:l.slot,assigned:l.assigned_counsellor,retry:failed.length})[$('filter').value])continue
+  const row=document.createElement('tr')
+  function cell(label,...lines){
+   const td=document.createElement('td')
+   td.dataset.label=label
+   for(const text of lines){
+    const line=document.createElement('div')
+    line.textContent=text
+    td.append(line)
+   }
+   row.append(td)
+   return td
+  }
+  cell('Parent & ID',l.parent_name,l.id.slice(0,8))
+  cell('Class',l.grade_interest,l.academic_session)
+  const stage=cell('Stage',l.lead_status,l.next_action,l.priority+' priority')
+  const status=cell('Status',...failed,l.slot?'Visit · '+localTime(l.slot):'No visit',l.next_followup_at?localTime(l.next_followup_at):'No reminder')
+  if(l.slot)status.append(appointment(l))
+  const owner=cell('Counsellor')
+  const select=document.createElement('select')
+  select.setAttribute('aria-label','Assign counsellor for '+l.parent_name)
+  if(!l.assigned_counsellor)select.append(new Option('Unassigned',''))
+  for(const name of ['Anita','Ravi'])select.append(new Option(name,name))
+  select.value=l.assigned_counsellor||''
+  select.onchange=task(async()=>{
+   const chosen=select.value
+   select.value=l.assigned_counsellor||''
+   if(chosen){await api('assign',{id:l.id,owner:chosen});await refresh()}
+  })
+  owner.append(select)
+  const next=options.stages[options.stages.indexOf(l.lead_status)+1]
+  if(next){
+   const advance=document.createElement('button')
+   advance.textContent='Move to '+next
+   advance.onclick=task(async()=>{await api('advance',{id:l.id,stage:next});await refresh()})
+   stage.append(advance)
+  }
+  rows.append(row)
+ }
+ $('pipeline').hidden=!rows.children.length
+ $('empty').textContent=rows.children.length?'':leads.length?'No matches. Try another filter.':'No enquiries yet. Start a walk-in enquiry above.'
+}
+$('lead-search').oninput=$('filter').onchange=pipeline
 $('login').onsubmit=task(async()=>{access=$('token').value;$('token').value='';await refresh()})
 $('refresh').onclick=task(refresh)
 for(const op of ['simulate','retry'])$(op).onclick=task(async()=>{const d=await api(op,{});await refresh();$('notice').textContent=d.count+' processed'})

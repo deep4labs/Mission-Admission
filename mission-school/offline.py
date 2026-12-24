@@ -1,4 +1,5 @@
 from pathlib import Path
+from base64 import b64encode
 def read(path):return Path(path).read_text()
 parts=['packages/school-knowledge/demo.mjs','packages/crm-adapter/pilot.mjs','apps/api/flow.mjs']
 js='\n'.join('\n'.join(line for line in read(p).splitlines() if not line.startswith('import ')).replace('export ','').split('async function relay')[0] for p in parts)
@@ -19,5 +20,6 @@ async function api(op,b){
  return result
 }
 """+app[app.index('function task'):]
-html=read('apps/web/index.html').replace('<link rel="stylesheet" href="/style.css">','<style>'+read('apps/web/style.css')+'</style>').replace('<script type="module" src="/app.js"></script>','<script type="module">'+js+'\n'+app+'</script>').replace('FICTIONAL DATA ONLY','OFFLINE SIMULATION · FICTIONAL DATA ONLY')
+avatar='data:image/png;base64,'+b64encode(Path('apps/web/aarohi.png').read_bytes()).decode()
+html=read('apps/web/index.html').replace('<link rel="stylesheet" href="/style.css">','<style>'+read('apps/web/style.css').replace('/aarohi.png',avatar)+'</style>').replace('<script type="module" src="/app.js"></script>','<script type="module">'+js+'\n'+app+'</script>').replace('FICTIONAL DATA ONLY','OFFLINE SIMULATION · FICTIONAL DATA ONLY')
 Path('/mnt/data/Mission-School-Demo.html').write_text(html)

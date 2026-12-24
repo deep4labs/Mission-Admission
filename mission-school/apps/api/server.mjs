@@ -45,6 +45,10 @@ export function build(env=process.env){
  try{
  const url=req.url, now=Date.now()
  if(url==='/healthz')return out({ok:true,mode:'synthetic',storage:store?'sqlite':'local',revision:env.RENDER_GIT_COMMIT?.slice(0,12)})
+ if(req.method==='GET'&&url==='/aarohi.png'){
+  res.setHeader('Content-Type','image/png')
+  return res.end(readFileSync(new URL('../web/aarohi.png',import.meta.url)))
+ }
  if(req.method==='GET'&&['/','/app.js','/style.css'].includes(url)){
  res.setHeader('Content-Type',({'/':'text/html','/app.js':'text/javascript','/style.css':'text/css'})[url]+'; charset=utf-8')
  return res.end(readFileSync(new URL('../web'+(url==='/'?'/index.html':url),import.meta.url)))
