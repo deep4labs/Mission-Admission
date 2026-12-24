@@ -1,6 +1,6 @@
 # अGyan360 Mission School — Render ↔ Google Sheets identity
 
-Status: **code and mock tests verified; real Render-to-Google authentication NOT yet verified**.
+Status: **verified on the live free staging service on 24 December 2026**. The one-shot verification created one synthetic lead, read it back, replayed it without a duplicate, updated it, then deleted it and confirmed absence. Render logs recorded a sanitised PASS.
 
 ## Protected resources
 - Render staging service: `srv-dcmb5se1egvs73dsk5l0`
@@ -38,3 +38,11 @@ This adapter is not yet invoked automatically by the live parent API. Do not cla
 Documentation:
 - https://render.com/docs/oidc
 - https://developers.google.com/workspace/guides/create-credentials
+
+
+## Live verification record
+- Render service: `agyan360-mission-school-staging` (free plan), root directory remains `mission-school`.
+- Deployment containing the verification hook: `dep-dcmeeuh42hec73ebesv0`.
+- Sanitised runtime log: `PASS: staging Sheets identity, synthetic lead readback, duplicate prevention and cleanup verified`.
+- The temporary `STAGING_GOOGLE_VERIFY_ON_STARTUP` flag was reset to `false` immediately after the PASS to prevent repeated synthetic writes on restarts.
+- The Gemini live smoke remains blocked until a staging-only `GEMINI_API_KEY` is supplied. The service environment currently has no `GEMINI_API_KEY` or `GEMINI_MODEL` entry, so no live Gemini response is claimed.
