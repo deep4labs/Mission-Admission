@@ -44,6 +44,7 @@ export function build(env=process.env){
  return res.end(readFileSync(new URL('../web'+(url==='/'?'/index.html':url),import.meta.url)))
  }
  const ip=req.socket.remoteAddress
+ if(rates.size>500)for(const [key,value] of rates)if(value.until<=now)rates.delete(key)
  const rate=rates.get(ip)
  if(!rate||rate.until<=now)rates.set(ip,{until:now+60000,n:1})
  else ensure(++rate.n<=120,'Wait a minute',429)
@@ -53,7 +54,7 @@ export function build(env=process.env){
  const scope=workspace?hash(workspace).toString('hex'):null
  if(url==='/api/options'){
  if(store&&!scope)res.setHeader('Set-Cookie',cookieName+'='+randomBytes(32).toString('hex')+'; Path=/; HttpOnly; SameSite=Strict'+(env.RENDER?'; Secure':''))
- return out({families,grades,stages,sessions,slots:slots(store?store.read(scope||'empty'):db,now),sandbox:!!store})
+ return out({families,grades,stages,sessions,slots:slots(store?store.read(scope||'empty'):db,now),sandbox:!!store,aiReady:!!(env.GEMINI_API_KEY&&env.GEMINI_MODEL)})
  }
  ensure(req.method==='POST'&&url.startsWith('/api/'),'Missing route',404)
  ensure(req.headers['content-type']?.split(';')[0]==='application/json','JSON required',415)
