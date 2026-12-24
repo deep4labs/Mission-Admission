@@ -10,7 +10,7 @@ export function mirrors(env){
   let client
   clients.sheets=(lead,remove)=>sync(client??=google(env),lead,remove)
  }
- if(hasSupabase(env)){
+ if(!env.MISSION_DATABASE_URL&&hasSupabase(env)){
   let client
   clients.supabase=async(lead,remove)=>{
    client??=supabase(env)
@@ -66,36 +66,40 @@ export function mutate(db,op,input,providers,now=Date.now()){
 }
 
 // Serialize Sheets read/write/readback across all browser workspaces.
-// HTTP mutations commit synchronously before any I/O. Re-read after each
+// PostgreSQL locks each delivery. In the demo store re-read after each
 // await so an older acknowledgement cannot overwrite a newer edit or erase.
-export function worker(clients,read,save){
+export function worker(clients,read,save,store){
  let tail=Promise.resolve(),closed=false
  async function run(scope,force){
   if(closed)return 0
-  const batch=(read(scope).outbox||[]).filter(j=>force||j.after<=Date.now())
+  const batch=((await read(scope)).outbox||[]).filter(j=>force||j.after<=Date.now())
   let done=0
   for(const {key} of batch){
    if(closed)break
-   const db=read(scope),job=db.outbox?.find(j=>j.key===key)
-   if(!job)continue
-   const lead=db.leads.find(l=>l.id===job.id)
-   let ok=false
-   try{
-    if(job.remove===!!lead)throw Error('Inconsistent queue')
-    await clients[job.provider](job.remove?{id:job.id}:lead,job.remove)
-    ok=true
-   }catch{/* No payloads, provider diagnostics or secrets in the queue. */}
-   if(closed)break
-   const latest=structuredClone(read(scope)),current=latest.outbox?.find(j=>j.key===key)
-   if(!current)continue
-   if(ok){
-    latest.outbox=latest.outbox.filter(j=>j.key!==key)
-    done++
-   }else{
-    current.attempts++
-    current.after=Date.now()+Math.min(3600000,30000*2**Math.min(7,current.attempts-1))
+   async function deliver(io){
+    const db=await io.read(),job=db.outbox?.find(j=>j.key===key)
+    if(!job||(!force&&job.after>Date.now()))return
+    const lead=db.leads.find(l=>l.id===job.id)
+    let ok=false
+    try{
+     if(job.remove===!!lead)throw Error('Inconsistent queue')
+     await clients[job.provider](job.remove?{id:job.id}:lead,job.remove)
+     ok=true
+    }catch{/* Never persist remote diagnostics or lead data in retry jobs. */}
+    if(closed)return
+    const latest=structuredClone(store?db:read(scope)),current=latest.outbox?.find(j=>j.key===key)
+    if(!current)return
+    if(ok){
+     latest.outbox=latest.outbox.filter(j=>j.key!==key)
+     done++
+    }else{
+     current.attempts++
+     current.after=Date.now()+Math.min(3600000,30000*2**Math.min(7,current.attempts-1))
+    }
+    await io.save(latest,ok?'sync_ok':'sync_retry')
    }
-   save(scope,latest)
+   if(store)await store.transaction(scope,deliver,{delivery:true})
+   else await deliver({read:()=>read(scope),save:state=>save(scope,state)})
   }
   return done
  }

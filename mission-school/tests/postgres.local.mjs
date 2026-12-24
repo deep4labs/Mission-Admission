@@ -1,0 +1,159 @@
+// Runs only against a disposable local cluster created by this test.
+// Never read a service URL or a pre-existing Postgres database.
+import {test,before,after} from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtempSync,readFileSync,readdirSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {execFileSync} from 'node:child_process'
+import {randomUUID,randomInt} from 'node:crypto'
+import postgres from 'postgres'
+import {schoolStore} from '../integrations/supabase-crm.mjs'
+import {mutate,worker} from '../apps/api/outbox.mjs'
+import {build} from '../apps/api/server.mjs'
+
+const path=mkdtempSync(join(tmpdir(),'mission-pg-')),port=randomInt(40000,59000)
+const connection=user=>postgres({host:'127.0.0.1',port,user,max:user==='postgres'?1:4,database:'postgres',connect_timeout:3})
+const schoolA=randomUUID(),schoolB=randomUUID(),person=randomUUID()
+let root,a,b,A,B,started=false
+before(async()=>{
+ execFileSync('initdb',['-D',path,'-U','postgres','--auth=trust','--locale=C','-E','UTF8'])
+ execFileSync('pg_ctl',['-D',path,'-l',join(path,'log'),'-o',"-k '' -h 127.0.0.1 -p "+port,'-w','start'])
+ started=true
+ root=connection('postgres')
+ await root.unsafe(`
+  create role anon; create role authenticated; create role service_role;
+  create schema auth; create table auth.users(id uuid primary key);
+  grant usage on schema auth to authenticated;
+  create function auth.uid() returns uuid language sql stable as
+   $$select current_setting('test.uid')::uuid$$;
+  create function auth.jwt() returns jsonb language sql stable as
+   $$select jsonb_build_object('aal',current_setting('test.aal'))$$;
+ `)
+ for(const file of readdirSync('supabase/migrations').filter(f=>f.endsWith('.sql')).sort())
+  await root.unsafe(readFileSync('supabase/migrations/'+file,'utf8'))
+ await root.unsafe('create role mission_a login in role mission_runtime; create role mission_b login in role mission_runtime')
+ await root`insert into mission.schools values(${schoolA},'Sunrise Demo'),(${schoolB},'Moonrise Demo')`
+ await root`insert into mission.runtime_schools values('mission_a',${schoolA},'staging'),('mission_b',${schoolB},'staging')`
+ await root`insert into auth.users values(${person})`
+ await root`insert into mission.staff values(${schoolA},${person},'admin')`
+ a=connection('mission_a');b=connection('mission_b')
+ A=schoolStore(a,schoolA,'staging');B=schoolStore(b,schoolB,'staging')
+})
+after(async()=>{
+ await Promise.all([a,b,root].filter(Boolean).map(db=>db.end()))
+ if(started)execFileSync('pg_ctl',['-D',path,'-m','fast','-w','stop'])
+ rmSync(path,{recursive:true,force:true})
+})
+const input={session_id:randomUUID(),parent:'Mira Demo',grade:'Class 5',intent:'visit',session:'2027–28',language:'hi',consent:true,channel:'email'}
+const change=(store,op,data=input,now=Date.now())=>store.transaction('same',async io=>{
+ const db=await io.read(),result=mutate(db,op,data,['sheets'],now)
+ await io.save(db,op)
+ return result
+})
+test('concurrent intake is deduplicated, school B may independently admit the same fixture',async()=>{
+ const [one,two]=await Promise.all([change(A,'intake'),change(A,'intake')])
+ assert.equal(one.id,two.id)
+ assert.notEqual(one.duplicate,two.duplicate)
+ assert.notEqual((await change(B,'intake')).id,one.id)
+ assert.equal((await A.read('same')).leads.length,1)
+})
+test('RLS denies cross-school reads, writes, mismatched login and wrong environment',async()=>{
+ assert.equal((await b`select * from mission.enquiries where school=${schoolA}`).length,0)
+ assert.equal((await b`select * from mission.retry_jobs where school=${schoolA}`).length,0)
+ await assert.rejects(b`insert into mission.workspaces values(${schoolA},'bad','{}')`,{code:'42501'})
+ await assert.rejects(schoolStore(b,schoolA,'staging').read('same'),/binding mismatch/)
+ await assert.rejects(schoolStore(a,schoolA,'production').read('same'),/binding mismatch/)
+})
+test('staff reads require both school membership and MFA, counsellors see only assigned leads',async()=>{
+ await root.begin(async tx=>{
+  await tx`select set_config('test.uid',${person},true),set_config('test.aal','aal1',true)`
+  await tx`set local role authenticated`
+  assert.equal((await tx`select * from mission.enquiries`).length,0)
+  await tx`select set_config('test.aal','aal2',true)`
+  assert.deepEqual((await tx`select school from mission.enquiries`).map(r=>r.school),[schoolA])
+  await tx`reset role`
+  await tx`update mission.staff set role='counsellor'`
+  await tx`set local role authenticated`
+  assert.equal((await tx`select * from mission.enquiries`).length,0)
+ })
+})
+test('visit and opt-out persist through reconnect and duplicate intake',async()=>{
+ const {id}=(await A.read('same')).leads[0]
+ const {slots}=await import('../apps/api/flow.mjs')
+ await change(A,'book',{id,session_id:input.session_id,slot:slots(await A.read('same'),Date.now())[0]})
+ await change(A,'optout',{id,session_id:input.session_id})
+ await change(A,'intake')
+ const reopened=schoolStore(connection('mission_a'),schoolA,'staging')
+ try{
+  const [l]=(await reopened.read('same')).leads
+  assert.equal(l.preferred_contact_channel,'none')
+  assert.equal(l.next_followup_at,null)
+  assert.ok(l.slot)
+  assert.equal((await a`select * from mission.appointments`).length,1)
+  assert.equal((await a`select * from mission.consents where revoked_at is not null`).length,1)
+ }finally{await reopened.close()}
+})
+test('last-lead erasure leaves only ID and delivery metadata, retry survives reconnect',async()=>{
+ const {id}=(await A.read('same')).leads[0]
+ await change(A,'erase')
+ const failed=worker({sheets(){throw Error('offline')}},A.read,null,A)
+ await failed.drain('same')
+ const [job]=await a`select * from mission.retry_jobs`
+ assert.deepEqual(Object.keys(job).sort(),['attempts','due_ms','job_id','lead','provider','remove','school','scope'].sort())
+ assert.equal(job.attempts,1)
+ assert.equal(job.remove,true)
+ assert.equal((await a`select * from mission.appointments`).length,0)
+ assert.equal((await a`select * from mission.consents`).length,0)
+ assert.doesNotMatch(JSON.stringify(await A.read('same')),/Mira|example.invalid|offline/)
+ const reopened=schoolStore(connection('mission_a'),schoolA,'staging')
+ try{
+  const calls=[]
+  const retry=worker({sheets(...args){calls.push(args)}},reopened.read,null,reopened)
+  assert.equal(await retry.drain('same',true),1)
+  assert.deepEqual(calls,[[{id},true]])
+  assert.deepEqual(await reopened.scopes(),[])
+ }finally{await reopened.close()}
+})
+test('30-day retention atomically replaces pending writes with deletions',async()=>{
+ const at=Date.parse((await B.read('same')).leads[0].created_at)+30*86400000
+ assert.equal((await change(B,'retention',{},at-1)).removed,0)
+ assert.equal((await change(B,'retention',{},at)).removed,1)
+ const state=await B.read('same')
+ assert.equal(state.leads.length,0)
+ assert.equal(state.outbox[0].remove,true)
+ assert.equal((await root`select * from mission.audit_events where kind='erase'`).length,1)
+})
+test('HTTP staging uses PostgreSQL for intake and report',async t=>{
+ const store=schoolStore(connection('mission_a'),schoolA,'staging')
+ const server=build({APP_ENV:'staging'},{database:store})
+ await new Promise(r=>server.listen(0,'127.0.0.1',r))
+ t.after(()=>new Promise(r=>server.close(r)))
+ const base='http://127.0.0.1:'+server.address().port
+ const cookie=(await fetch(base+'/api/options')).headers.get('set-cookie').split(';')[0]
+ const call=async op=>{
+  const res=await fetch(base+'/api/'+op,{method:'POST',headers:{cookie,'Content-Type':'application/json'},body:JSON.stringify({...input,request_id:randomUUID()})})
+  assert.equal(res.status,200)
+  return res.json()
+ }
+ const lead=await call('intake')
+ assert.equal((await call('intake')).id,lead.id)
+ assert.equal((await call('report')).storage,'PostgreSQL')
+ assert.equal((await call('erase')).removed,1)
+})
+
+test('a failed queue insert rolls back both erasure and the audit mutation',async()=>{
+ const auditCount=async()=>(await root`select id from mission.audit_events where kind='erase'`).length
+ const beforeFailure=await auditCount()
+ const {id}=await change(A,'intake')
+ await assert.rejects(A.transaction('same',async io=>{
+  const state=await io.read()
+  mutate(state,'erase',input,['sheets'])
+  state.outbox[0].provider='invalid'
+  await io.save(state,'erase')
+ }),{code:'23514'})
+ const restored=await A.read('same')
+ assert.equal(restored.leads[0].id,id)
+ assert.equal(restored.outbox[0].remove,false)
+ assert.equal(await auditCount(),beforeFailure)
+})

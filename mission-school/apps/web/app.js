@@ -31,7 +31,7 @@ async function times(){options=await api('options');$('ai').checked=!!options.ai
  $('token').hidden=true
  $('login').querySelector('button').textContent='View my demo workspace'
  $('logout').textContent='Close dashboard'
- document.querySelector('footer').textContent='अGyan360 · Isolated SQLite workspace · Fictional records · No external messages'
+ document.querySelector('footer').textContent='अGyan360 · Isolated demo workspace · Fictional records · No external messages'
  }}
 function render(){
  turns=turns.slice(-20)
@@ -183,7 +183,7 @@ async function refresh(){
  reportData=d
  $('login').hidden=true;$('dashboard').hidden=false
  $('metrics').replaceChildren();$('records').replaceChildren()
- for(const value of [d.leads.length+(d.leads.length===1?' enquiry':' enquiries'),...(d.storage==='SQLite'?[d.crmRows+(d.crmRows===1?' CRM row':' CRM rows')]:[]),d.visits+(d.visits===1?' visit':' visits'),d.conversion+'% enrolled',d.errors.filter(e=>!e.reason.endsWith('deletion pending')).length+' pending sync',d.errors.filter(e=>e.reason.endsWith('deletion pending')).length+' pending deletions']){
+ for(const value of [d.leads.length+(d.leads.length===1?' enquiry':' enquiries'),...(['SQLite','PostgreSQL'].includes(d.storage)?[d.crmRows+(d.crmRows===1?' CRM row':' CRM rows')]:[]),d.visits+(d.visits===1?' visit':' visits'),d.conversion+'% enrolled',d.errors.filter(e=>!e.reason.endsWith('deletion pending')).length+' pending sync',d.errors.filter(e=>e.reason.endsWith('deletion pending')).length+' pending deletions']){
  const el=document.createElement('div');el.className='stat';el.textContent=value;$('metrics').append(el)}
  for(const [id,field] of [['byGrade','grade_interest'],['byLanguage','language'],['byLanguage','preferred_contact_channel']]){
   const target=$(id)

@@ -1,9 +1,10 @@
+import {postgresStore} from '../../integrations/supabase-crm.mjs'
 import {staging} from '../../packages/crm-adapter/staging.mjs'
 import http from 'node:http'
 import {readFileSync,writeFileSync,renameSync,existsSync} from 'node:fs'
 import {randomBytes,createHash,timingSafeEqual} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
-import {initial,apply,slots,report,ensure,stages,families} from './flow.mjs'
+import {initial,slots,report,ensure,stages,families} from './flow.mjs'
 import {grades,sessions,languages,counsel} from '../../packages/school-knowledge/demo.mjs'
 import {deriveConversationState} from '../../packages/school-knowledge/conversation-state.mjs'
 import {generate} from '../../packages/ai-counsellor/gemini.mjs'
@@ -15,8 +16,12 @@ import {verifyHindiGemini} from '../../integrations/verify-gemini.mjs'
 const hash=x=>createHash('sha256').update(x).digest()
 const staff=['report','assign','advance','retry','reconcile','due','retention','simulate']
 const jobs=['','intake','chat','due','handoff','book','call','retry','report','optout','reconcile']
-export function build(env=process.env){
- const store=env.STAGING_DB?staging(env.STAGING_DB):null
+export function build(env=process.env,dependencies={}){
+ if(env.APP_ENV==='production')throw Error('Production HTTP disabled until staff authentication is approved')
+ if(env.MISSION_STORAGE&&env.MISSION_STORAGE!=='postgres')throw Error('Unsupported storage mode')
+ const pg=dependencies.database||(env.MISSION_DATABASE_URL?postgresStore(env):null)
+ if(env.MISSION_STORAGE==='postgres'&&!pg)throw Error('Missing dedicated database')
+ const store=pg||(env.STAGING_DB?staging(env.STAGING_DB):null)
  const file=store?null:env.STATE_FILE
  let db=file&&existsSync(file)?JSON.parse(readFileSync(file)):initial()
  function commit(next){
@@ -26,21 +31,37 @@ export function build(env=process.env){
  const clients=mirrors(env),providers=Object.keys(clients)
  const read=scope=>store?store.read(scope):db
  const save=(scope,next)=>store?store.save(scope,next):commit(next)
- const queue=worker(clients,read,save)
- function sweep(retention){
-  for(const scope of store?store.scopes():[null]){
-   const record=structuredClone(read(scope))
-   if(retention){
+ const queue=worker(clients,read,save,pg)
+ // SQLite and file updates remain synchronous. PostgreSQL serializes the
+ // read/modify/write cycle on a transaction-scoped school + workspace lock.
+ function change(scope,kind,edit){
+  if(pg)return pg.transaction(scope,async io=>{
+   const state=await io.read()
+   const outcome=edit(state)
+   if(outcome.write)await io.save(state,kind)
+   return outcome
+  })
+  const state=structuredClone(read(scope))
+  const outcome=edit(state)
+  if(outcome.write)save(scope,state)
+  return outcome
+ }
+ let closing=false
+ async function sweep(retention){
+  for(const scope of store?await store.scopes():[null]){
+   if(closing)return
+   if(retention)await change(scope,'retention',record=>{
     const legacy=record.errors.length
     const result=mutate(record,'retention',{},providers)
-    if(result.removed||legacy!==record.errors.length)save(scope,record)
-   }
-   if(record.outbox?.some(j=>j.after<=Date.now()))void queue.drain(scope)
+    return {write:result.removed||legacy!==record.errors.length}
+   })
+   if((await read(scope)).outbox?.some(j=>j.after<=Date.now()))void queue.drain(scope)
   }
  }
- sweep(true)
- const timer=setInterval(()=>sweep(true),3600000);timer.unref()
- const retryTimer=setInterval(()=>sweep(false),30000);retryTimer.unref()
+ const schedule=retention=>sweep(retention).catch(()=>console.error('School maintenance failed'))
+ const startup=schedule(true)
+ const timer=setInterval(()=>schedule(true),3600000);timer.unref()
+ const retryTimer=setInterval(()=>schedule(false),30000);retryTimer.unref()
  const rates=new Map()
  const server=http.createServer(async(req,res)=>{
  res.setHeader('Cache-Control','no-store')
@@ -48,8 +69,10 @@ export function build(env=process.env){
  res.setHeader('Content-Security-Policy',"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
  function out(data,code=200){res.writeHead(code,{'content-type':'application/json'});res.end(JSON.stringify(data))}
  try{
+ await startup
  const url=req.url, now=Date.now()
- if(url==='/healthz')return out({ok:true,mode:'synthetic',storage:store?'sqlite':'local',revision:env.RENDER_GIT_COMMIT?.slice(0,12)})
+ if(url==='/healthz'&&pg)await pg.transaction(null,()=>true)
+ if(url==='/healthz')return out({ok:true,mode:'synthetic',storage:pg?'postgres':store?'sqlite':'local',revision:env.RENDER_GIT_COMMIT?.slice(0,12)})
  if(req.method==='GET'&&url==='/aarohi.png'){
   res.setHeader('Content-Type','image/png')
   return res.end(readFileSync(new URL('../web/aarohi.png',import.meta.url)))
@@ -69,7 +92,9 @@ export function build(env=process.env){
  const scope=workspace?hash(workspace).toString('hex'):null
  if(url==='/api/options'){
  if(store&&!scope)res.setHeader('Set-Cookie',cookieName+'='+randomBytes(32).toString('hex')+'; Path=/; HttpOnly; SameSite=Strict'+(env.RENDER?'; Secure':''))
- return out({families,grades,stages,sessions,slots:slots(store?store.read(scope||'empty'):db,now),sandbox:!!store,aiReady:!!(env.GEMINI_API_KEY&&env.GEMINI_MODEL)})
+ const occupied=new Set(pg?await pg.occupied():[])
+ const available=slots(store?await store.read(scope||'empty'):db,now).filter(slot=>!occupied.has(Date.parse(slot)))
+ return out({families,grades,stages,sessions,slots:available,sandbox:!!store,aiReady:!!(env.GEMINI_API_KEY&&env.GEMINI_MODEL)})
  }
  ensure(req.method==='POST'&&url.startsWith('/api/'),'Missing route',404)
  ensure(req.headers['content-type']?.split(';')[0]==='application/json','JSON required',415)
@@ -90,11 +115,11 @@ export function build(env=process.env){
  if(!privileged||['intake','call','optout','book','handoff'].includes(op))ensure(uuid(b.session_id),'Session required')
  else delete b.session_id
  const partition=job?'automation':scope
- const current=read(partition)
  if(op==='report'){
+ const current=await read(partition)
  const view=report(current)
  view.errors=[...view.errors,...pending(current)]
- return out({...view,crmRows:Object.keys(current.mirror).length,storage:store?'SQLite':'simulation'})
+ return out({...view,crmRows:Object.keys(current.mirror).length,storage:pg?'PostgreSQL':store?'SQLite':'simulation'})
  }
  if(op==='chat'){
  ensure(languages.includes(b.language)&&Array.isArray(b.history)&&b.history.length<=20&&b.history.at(-1)?.role==='user')
@@ -120,26 +145,30 @@ export function build(env=process.env){
  }
  ensure(uuid(b.request_id),'Request ID required')
  const owner=b.session_id||'staff',digest=hash(JSON.stringify([op,b])).toString('hex')
- const old=current.requests.find(x=>x.owner===owner&&x.key===b.request_id)
- if(old){ensure(old.digest===digest,'Request ID reused',409);return out(old.result)}
- const next=structuredClone(current)
- const result=mutate(next,op==='assign'?'handoff':op==='simulate'?'due':op,b,providers,op==='simulate'?now+25*3600000:now)
- if(op!=='erase')next.requests=[...next.requests.slice(-999),{key:b.request_id,digest,owner,result,id:result.id}]
- save(partition,next)
- if(next.outbox.length){
+ const outcome=await change(partition,op,next=>{
+  const old=next.requests.find(x=>x.owner===owner&&x.key===b.request_id)
+  if(old){ensure(old.digest===digest,'Request ID reused',409);return {result:old.result}}
+  const result=mutate(next,op==='assign'?'handoff':op==='simulate'?'due':op,b,providers,op==='simulate'?now+25*3600000:now)
+  if(op!=='erase')next.requests=[...next.requests.slice(-999),{key:b.request_id,digest,owner,result,id:result.id}]
+  return {write:true,result,drain:next.outbox.length>0}
+ })
+ const result=structuredClone(outcome.result)
+ if(outcome.drain){
   const synced=await queue.drain(partition,op==='retry')
-  const latest=structuredClone(read(partition))
   if(op==='retry'){
    result.count+=synced
-   const saved=latest.requests.find(r=>r.key===b.request_id&&r.owner===owner)
-   if(saved){saved.result=result;save(partition,latest)}
+   await change(partition,null,latest=>{
+    const saved=latest.requests.find(r=>r.key===b.request_id&&r.owner===owner)
+    if(saved)saved.result=result
+    return {write:!!saved}
+   })
   }
-  if(op==='erase'||op==='retention')result.pendingDeletes=latest.outbox?.filter(j=>j.remove).length||0
+  if(op==='erase'||op==='retention')result.pendingDeletes=(await read(partition)).outbox?.filter(j=>j.remove).length||0
  }
  out(result)
- }catch(e){out({error:e.code>=400&&e.code<=599?e.message:'Unable to process request'},Number.isInteger(e.code)&&e.code>=400&&e.code<=599?e.code:e instanceof SyntaxError?400:500)}
+ }catch(e){if(e.code==='23505')return out({error:'Duplicate or unavailable slot'},409);out({error:Number.isInteger(e.code)&&e.code>=400&&e.code<=599?e.message:'Unable to process request'},Number.isInteger(e.code)&&e.code>=400&&e.code<=599?e.code:e instanceof SyntaxError?400:500)}
  })
- server.on('close',()=>{clearInterval(timer);clearInterval(retryTimer);queue.close();store?.close()})
+ server.on('close',()=>{closing=true;clearInterval(timer);clearInterval(retryTimer);queue.close();store?.close()})
  return server
 }
 if(process.argv[1]===fileURLToPath(import.meta.url)){
