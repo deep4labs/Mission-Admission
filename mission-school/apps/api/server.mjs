@@ -1,3 +1,4 @@
+import {staging} from '../../packages/crm-adapter/staging.mjs'
 import http from 'node:http'
 import {readFileSync,writeFileSync,renameSync,existsSync} from 'node:fs'
 import {randomBytes,createHash,timingSafeEqual} from 'node:crypto'
@@ -9,13 +10,21 @@ const hash=x=>createHash('sha256').update(x).digest()
 const staff=['report','assign','advance','retry','reconcile','due','retention','simulate']
 const jobs=['','intake','chat','due','handoff','book','call','retry','report','optout','reconcile']
 export function build(env=process.env){
- const file=env.STATE_FILE
+ const store=env.STAGING_DB?staging(env.STAGING_DB):null
+ const file=store?null:env.STATE_FILE
  let db=file&&existsSync(file)?JSON.parse(readFileSync(file)):initial()
  function commit(next){
  if(file){writeFileSync(file+'.tmp',JSON.stringify(next),{mode:0o600});renameSync(file+'.tmp',file)}
  db=next
  }
  function cleanup(){
+ if(store){
+ for(const scope of store.scopes()){
+ const record=store.read(scope)
+ if(apply(record,'retention',{}).removed)store.save(scope,record)
+ }
+ return
+ }
  const next=structuredClone(db)
  if(apply(next,'retention',{}).removed)commit(next)
  }
@@ -29,7 +38,7 @@ export function build(env=process.env){
  function out(data,code=200){res.writeHead(code,{'content-type':'application/json'});res.end(JSON.stringify(data))}
  try{
  const url=req.url, now=Date.now()
- if(url==='/healthz')return out({ok:true,mode:'synthetic'})
+ if(url==='/healthz')return out({ok:true,mode:'synthetic',storage:store?'sqlite':'local',revision:env.RENDER_GIT_COMMIT?.slice(0,12)})
  if(req.method==='GET'&&['/','/app.js','/style.css'].includes(url)){
  res.setHeader('Content-Type',({'/':'text/html','/app.js':'text/javascript','/style.css':'text/css'})[url]+'; charset=utf-8')
  return res.end(readFileSync(new URL('../web'+(url==='/'?'/index.html':url),import.meta.url)))
@@ -38,14 +47,22 @@ export function build(env=process.env){
  const rate=rates.get(ip)
  if(!rate||rate.until<=now)rates.set(ip,{until:now+60000,n:1})
  else ensure(++rate.n<=120,'Wait a minute',429)
- if(url==='/api/options')return out({families,grades,stages,sessions,slots:slots(db,now)})
+ const cookieName=env.RENDER?'__Host-agyan':'agyan'
+ const cookie=req.headers.cookie?.split(/; */).find(c=>c.startsWith(cookieName+'='))?.split('=')[1]
+ const workspace=/^[a-f0-9]{64}$/.test(cookie||'')?cookie:null
+ const scope=workspace?hash(workspace).toString('hex'):null
+ if(url==='/api/options'){
+ if(store&&!scope)res.setHeader('Set-Cookie',cookieName+'='+randomBytes(32).toString('hex')+'; Path=/; HttpOnly; SameSite=Strict'+(env.RENDER?'; Secure':''))
+ return out({families,grades,stages,sessions,slots:slots(store?store.read(scope||'empty'):db,now),sandbox:!!store})
+ }
  ensure(req.method==='POST'&&url.startsWith('/api/'),'Missing route',404)
  ensure(req.headers['content-type']?.split(';')[0]==='application/json','JSON required',415)
  const job=/^\/api\/wf\/(0[1-9]|10)$/.exec(url)
  const op=job?jobs[Number(job[1])]:url.slice(5)
  ensure(job||['chat','intake','optout','erase','handoff','book',...staff].includes(op),'Unknown route',404)
  const privileged=!!job||staff.includes(op)
- if(privileged){
+ if(store&&!job)ensure(scope,'Refresh to initialise your demo',401)
+ if(privileged&&(!store||job)){
  const secret=job?env.AUTOMATION_TOKEN:env.ADMIN_TOKEN
  ensure(secret?.length>=24&&timingSafeEqual(hash(req.headers.authorization||''),hash('Bearer '+secret)),'Access denied',401)
  }
@@ -56,7 +73,12 @@ export function build(env=process.env){
  const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(x)
  if(!privileged||['intake','call','optout','book','handoff'].includes(op))ensure(uuid(b.session_id),'Session required')
  else delete b.session_id
- if(op==='report')return out(report(db))
+ const partition=job?'automation':scope
+ if(store)db=store.read(partition)
+ if(op==='report'){
+ const view=report(db)
+ return out({...view,crmRows:Object.keys(db.mirror).length,storage:store?'SQLite':'simulation'})
+ }
  if(op==='chat'){
  ensure(languages.includes(b.language)&&Array.isArray(b.history)&&b.history.length<=20&&b.history.at(-1)?.role==='user')
  ensure(b.history.every(t=>['user','model'].includes(t?.role)&&typeof t.text==='string'&&t.text.trim()&&t.text.length<=800&&!/@|(?:\d[ .-]*){7}/.test(t.text)),'Use demo questions only')
@@ -76,10 +98,11 @@ export function build(env=process.env){
  const next=structuredClone(db)
  const result=op==='assign'?apply(next,'handoff',b,now):op==='simulate'?apply(next,'due',{},now+25*3600000):apply(next,op,b,now)
  if(op!=='erase')next.requests=[...next.requests.slice(-999),{key:b.request_id,digest,owner,result,id:result.id}]
- commit(next);out(result)
+ if(store)store.save(partition,next);else commit(next)
+ out(result)
  }catch(e){out({error:e.code>=400&&e.code<=599?e.message:'Unable to process request'},Number.isInteger(e.code)&&e.code>=400&&e.code<=599?e.code:e instanceof SyntaxError?400:500)}
  })
- server.on('close',()=>clearInterval(timer))
+ server.on('close',()=>{clearInterval(timer);store?.close()})
  return server
 }
 if(process.argv[1]===fileURLToPath(import.meta.url)){
