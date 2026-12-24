@@ -14,7 +14,13 @@ function task(fn){return async e=>{
  try{await fn()}catch(err){$('notice').textContent=err.message}
 }}
 function fill(key,list){$(key).replaceChildren(...list.map(v=>new Option(v,v)))}
-async function times(){options=await api('options');fill('slot',options.slots)}
+async function times(){options=await api('options');fill('slot',options.slots)
+ if(options.sandbox){
+ $('token').hidden=true
+ $('login').querySelector('button').textContent='View my demo workspace'
+ $('logout').textContent='Close dashboard'
+ document.querySelector('footer').textContent='अGyan360 · Isolated SQLite workspace · Fictional records · No external messages'
+ }}
 function render(){
  turns=turns.slice(-20)
  if($('memory').checked)localStorage.agyanChat=JSON.stringify(turns)
@@ -81,12 +87,12 @@ async function refresh(){
  const d=await api('report',{})
  $('login').hidden=true;$('dashboard').hidden=false
  $('metrics').replaceChildren();$('records').replaceChildren()
- for(const value of [d.leads.length+' enquiries',d.visits+' visits',d.conversion+'% enrolled',d.errors.length+' pending sync']){
+ for(const value of [d.leads.length+' enquiries',...(d.storage==='SQLite'?[d.crmRows+' CRM rows']:[]),d.visits+' visits',d.conversion+'% enrolled',d.errors.length+' pending sync']){
  const el=document.createElement('div');el.className='stat';el.textContent=value;$('metrics').append(el)}
  for(const l of d.leads){
  const row=document.createElement('section')
  for(const t of [l.parent_name+' · '+l.lead_status,l.summary+' · '+l.priority+' priority',l.assigned_counsellor||'Unassigned',l.slot?'Visit · '+l.slot:'',l.next_action+' · '+(l.next_followup_at||'No reminder'),d.errors.find(e=>e.id===l.id)?.reason]){
- if(t){const p=document.createElement('p');p.textContent=t;row.append(p)}}
+ if(t){const p=document.createElement('p');p.textContent=options.sandbox?t.replace('Simulated CRM timeout','Injected sync failure'):t;row.append(p)}}
  const action=(label,op,data)=>{const button=document.createElement('button');button.textContent=label
  button.onclick=task(async()=>{await api(op,{id:l.id,...data});await refresh()});row.append(button)}
  const stage=options.stages[options.stages.indexOf(l.lead_status)+1]
@@ -94,7 +100,7 @@ async function refresh(){
  if(stage)action('Move to '+stage,'advance',{stage})
  $('records').append(row)
  }
- $('activity').textContent=d.events.slice().reverse().map(e=>e.at.slice(11,16)+' UTC · '+e.id.slice(0,6)+' · '+e.type).join('\n')
+ $('activity').textContent=d.events.slice().reverse().map(e=>e.at.slice(11,16)+' UTC · '+e.id.slice(0,6)+' · '+(options.sandbox?e.type.replace('Demo CRM synced','Staging CRM synced'):e.type)).join('\n')
 }
 $('login').onsubmit=task(async()=>{access=$('token').value;$('token').value='';await refresh()})
 $('refresh').onclick=task(refresh)
