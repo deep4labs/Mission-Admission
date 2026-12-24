@@ -1,0 +1,27 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>अGyan360 · Mission School</title><link rel="stylesheet" href="/style.css">
+<header><strong>अGyan360 <small> / Mission School</small></strong><nav><button id="home">Admissions</button><button id="desk">Staff desk</button></nav></header>
+<main><p class="tag">SUNRISE DEMO SCHOOL &nbsp; / &nbsp; FICTIONAL DATA ONLY</p>
+<div id="portal"><h1>Let’s talk admissions.</h1>
+<div class="grid"><section><h2><b>आ</b> Ask Aarohi</h2>
+<select id="language" aria-label="Conversation language"><option value="hi">हिन्दी</option><option value="hinglish">Hinglish</option><option value="en">English</option></select>
+<div id="log" aria-live="polite"></div>
+<div id="chips"><button>कक्षा 5 में दाखिला चाहिए</button><button>Fees?</button><button>School visit</button></div>
+<form id="chat"><input id="question" placeholder="Ask about admissions…" required maxlength="800" aria-label="Message"><button>Send ↗</button></form>
+<button id="mic">Speak</button><button id="stop">Stop audio</button><button id="clear">Clear chat</button>
+<label><input type="checkbox" id="memory"> Remember 20 messages here</label>
+<label id="aiLabel"><input type="checkbox" id="ai"> Allow Gemini to process demo chat if configured</label>
+<small>Use fictional questions only. Your browser may process voice remotely.</small></section>
+<section><h2>Admission enquiry</h2>
+<form id="lead"><label>Sample parent<select id="parent"></select></label>
+<div class="pair"><label>Grade<select id="grade"></select></label><label>Academic year<select id="session"></select></label></div>
+<label>Next step<select id="intent"><option value="enquiry">General enquiry</option><option value="counsellor">Talk to a counsellor</option><option value="visit">Reserve a school visit</option></select></label>
+<label id="times" hidden>Available times · IST<select id="slot"></select></label>
+<label>Contact preference<select id="channel"><option value="none">No contact</option><option value="phone">Allow a demo call</option><option value="email">Allow demo email</option></select></label>
+<label><input id="consent" type="checkbox" required> Save this sample enquiry for up to 30 days</label>
+<label><input id="student" type="checkbox"> Include a fictional student name</label>
+<label><input id="fail" type="checkbox"> Simulate a CRM timeout at intake</label>
+<button id="submit">Save demo enquiry →</button></form>
+<p id="receipt"></p><button id="optout">Stop contact</button><button id="erase">Erase enquiry</button><button id="reset">New family</button></section></div></div>
+<div id="admin" hidden><h1>Admissions desk</h1><form id="login"><input type="password" id="token" placeholder="Staff access token" aria-label="Staff access token"><button>Open dashboard</button></form>
+<div id="dashboard" hidden><div id="metrics"></div><button id="refresh">Refresh</button><button id="simulate">Run reminders +25h</button><button id="retry">Retry sync</button><button id="logout">Sign out</button><div id="records"></div><section><h2>Activity</h2><div id="activity"></div></section></div></div>
+<p id="notice" role="status"></p><footer>Powered by अGyan360 · Simulated CRM, notifications and calendar · No messages sent</footer></main><script type="module" src="/app.js"></script></html>
