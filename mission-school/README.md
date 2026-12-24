@@ -1,6 +1,11 @@
 # अGyan360 Mission School
 Synthetic demonstration only. Select a fictional family, use a demo question and open Staff desk to see the journey. No school has approved real admissions information. No external CRM, calendar, messaging or telephony action is enabled.
 
+## Staging
+[Open the isolated demo](https://agyan360-mission-school-staging.onrender.com). The initial deployment was approved for staging only. Production is unchanged. The feature branch uses Node 24, an isolated SQLite file on ephemeral storage and a separate synthetic workspace per browser cookie. Staff desk opens only the current workspace. This is a demo affordance, unsuitable for school staff authentication. The older JSON-only instructions in docs apply to the default local mode. Set STAGING_DB to a writable SQLite path to test staging mode locally. The database includes admission_leads and appointments. It is not the original Google Sheet. A service restart or redeploy can reset the free staging filesystem. No real personal data, provider credentials or production access belong here.
+
+Open a new tab in the same browser to inspect the dashboard. Use a private window for an independent workspace. Visit times use IST. The .ics link exports a 30-minute fictional visit without writing to Google Calendar. Automation calls require an independent bearer credential and use an isolated partition. No public n8n routes are enabled by default. The in-app test failure switch skips sync at intake and Retry sync writes the missing CRM row.
+
 ## Local run
 Use Node 24. From the repository root run
 
