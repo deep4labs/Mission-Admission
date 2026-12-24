@@ -1,3 +1,4 @@
+import {renderOidcToken} from './render-oidc.mjs'
 import {createSign,createHash} from 'node:crypto'
 import headers from './headers.json' with {type:'json'}
 import {families,stages} from '../apps/api/flow.mjs'
@@ -31,11 +32,16 @@ export async function sync(client,lead,remove=false){
 const encode=o=>Buffer.from(JSON.stringify(o)).toString('base64url')
 export function google(env,request=fetch){
  const id=env.STAGING_SHEET_ID
- if(!authorized(id)||!env.STAGING_GOOGLE_ACCOUNT||env.APP_ENV!=='staging')throw Error('Disabled')
- const {client_email,private_key}=JSON.parse(env.STAGING_GOOGLE_ACCOUNT)
+ if(!authorized(id)||env.APP_ENV!=='staging')throw Error('Disabled')
+ const oidc=env.GOOGLE_APPLICATION_CREDENTIALS?renderOidcToken(env,request):null
+ if(!oidc&&!env.STAGING_GOOGLE_ACCOUNT)throw Error('Dedicated staging Google identity missing')
+ const serviceKey=oidc?null:JSON.parse(env.STAGING_GOOGLE_ACCOUNT)
+ if(serviceKey&&(!serviceKey.client_email?.endsWith('.iam.gserviceaccount.com')||!serviceKey.private_key?.includes('PRIVATE KEY')))throw Error('Invalid service identity')
  const origin='https://oauth2.googleapis.com/token'
  let access,expires=0
  async function token(){
+ if(oidc)return oidc()
+ const {client_email,private_key}=serviceKey
  const now=Math.floor(Date.now()/1000)
  if(access&&expires>now)return access
  const claims={iss:client_email,scope:'https://www.googleapis.com/auth/spreadsheets',aud:origin,iat:now,exp:now+600}
