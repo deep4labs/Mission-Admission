@@ -5,6 +5,7 @@ import {randomBytes,createHash,timingSafeEqual} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
 import {initial,apply,slots,report,ensure,stages,families} from './flow.mjs'
 import {grades,sessions,languages,counsel} from '../../packages/school-knowledge/demo.mjs'
+import {deriveConversationState} from '../../packages/school-knowledge/conversation-state.mjs'
 import {generate} from '../../packages/ai-counsellor/gemini.mjs'
 import {google, sync as syncGoogleLead, hasGoogleIdentity} from '../../integrations/google.mjs'
 import {verifySyntheticLead} from '../../integrations/verify-render-google.mjs'
@@ -88,14 +89,24 @@ export function build(env=process.env){
  if(op==='chat'){
  ensure(languages.includes(b.language)&&Array.isArray(b.history)&&b.history.length<=20&&b.history.at(-1)?.role==='user')
  ensure(b.history.every(t=>['user','model'].includes(t?.role)&&typeof t.text==='string'&&t.text.trim()&&t.text.length<=800&&!/@|(?:\d[ .-]*){7}/.test(t.text)),'Use demo questions only')
+ const derived=deriveConversationState(b.history,b.language,b.state||{})
  const answer=counsel(b.history,b.language)
+ const context={...answer,...derived,grade:derived.state.grade||answer.grade,session:derived.sessionValid?derived.state.academicYear:undefined,handoff:derived.action==='visit'||derived.state.intent==='counsellor'}
+ if(derived.clarification==='past-session'||derived.clarification==='unavailable-session'){
+  const reply=b.language==='en'?(derived.sessionPast?'2025–26 is a past admission session. Did you mean 2027–28 or 2028–29?':'That admission session is not available in this demo. Would you like 2027–28 or 2028–29?'):b.language==='hinglish'?(derived.sessionPast?'2025–26 past session hai. Aap 2027–28 ya 2028–29 ke liye pooch rahe hain?':'Ye session demo mein available nahi hai. 2027–28 ya 2028–29?'):(derived.sessionPast?'2025–26 बीता हुआ सत्र है। क्या आप 2027–28 या 2028–29 के लिए पूछ रहे हैं?':'यह सत्र डेमो में उपलब्ध नहीं है। क्या आप 2027–28 या 2028–29 के लिए पूछ रहे हैं?')
+  return out({...context,reply,engine:'Aarohi',clarification:derived.clarification})
+ }
+ if(derived.clarification==='grade'){
+  const reply=b.language==='en'?'Of course. Which class is the admission for?':b.language==='hinglish'?'Bilkul. Admission kis class ke liye chahiye?':'बिल्कुल। किस कक्षा में दाखिले के लिए जानकारी चाहिए?'
+  return out({...context,reply,engine:'Aarohi'})
+ }
  if(env.GEMINI_API_KEY&&env.GEMINI_MODEL&&b.allowAI===true){
  try{
- const reply=await generate(b,b.history.map(({role,text})=>({role,parts:[{text}]})))
- if(reply)return out({...answer,reply,engine:'Gemini'})
+ const reply=await generate({...b,state:derived.state,topic:derived.state.topic,sessionPast:derived.sessionPast,sessionUnavailable:derived.sessionUnavailable},b.history.map(({role,text})=>({role,parts:[{text}]})))
+ if(reply)return out({...context,reply:reply.replace(/\[(?:Latest confirmed class|Admission intent):[^\]]*\]\s*/gi,'').trim(),engine:'Gemini'})
  }catch{}
  }
- return out(answer)
+ return out({...context,...answer,grade:derived.state.grade||answer.grade,session:derived.sessionValid?derived.state.academicYear:undefined})
  }
  ensure(uuid(b.request_id),'Request ID required')
  const owner=b.session_id||'staff',digest=hash(JSON.stringify([op,b])).toString('hex')
