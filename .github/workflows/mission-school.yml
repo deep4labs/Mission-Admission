@@ -1,0 +1,20 @@
+name: Mission School demo tests
+on:
+  push:
+    branches: [feature/mission-school-agyan360]
+  pull_request:
+    paths: ['mission-school/**']
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mission-school
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm run check && npm test
