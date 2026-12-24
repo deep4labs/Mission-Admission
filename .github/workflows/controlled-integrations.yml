@@ -1,0 +1,33 @@
+name: Mission School isolated checks
+on:
+  push:
+    branches: [feature/mission-school-agyan360]
+    paths: ['.github/workflows/controlled-integrations.yml']
+permissions:
+  contents: read
+jobs:
+  provider:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: One consented synthetic Hindi query
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+        run: node mission-school/integrations/live-gemini.mjs
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Disposable n8n database without network or credentials
+        run: |
+          docker run --rm --network none -e N8N_DIAGNOSTICS_ENABLED=false -v "$PWD/mission-school/n8n/workflows:/flows:ro" docker.n8n.io/n8nio/n8n:3.7.5 import:workflow --separate --input=/flows/
