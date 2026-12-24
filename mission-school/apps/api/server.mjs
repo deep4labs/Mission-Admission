@@ -7,6 +7,7 @@ import {initial,apply,slots,report,ensure,stages,families} from './flow.mjs'
 import {grades,sessions,languages,counsel} from '../../packages/school-knowledge/demo.mjs'
 import {generate} from '../../packages/ai-counsellor/gemini.mjs'
 import {google, sync as syncGoogleLead, hasGoogleIdentity} from '../../integrations/google.mjs'
+import {verifySyntheticLead} from '../../integrations/verify-render-google.mjs'
 const hash=x=>createHash('sha256').update(x).digest()
 const staff=['report','assign','advance','retry','reconcile','due','retention','simulate']
 const jobs=['','intake','chat','due','handoff','book','call','retry','report','optout','reconcile']
@@ -138,5 +139,13 @@ if(process.argv[1]===fileURLToPath(import.meta.url)){
  if(process.env.APP_ENV==='production')throw Error('Demo only')
  const env={STATE_FILE:'.demo.json',...process.env}
  if(!env.ADMIN_TOKEN&&!env.RENDER){env.ADMIN_TOKEN=randomBytes(24).toString('hex');console.log('Local staff login for this run',env.ADMIN_TOKEN)}
+ if(env.APP_ENV==='staging'&&env.STAGING_GOOGLE_VERIFY_ON_STARTUP==='true'){
+  try{
+   await verifySyntheticLead(google(env))
+   console.log('PASS: staging Sheets identity, synthetic lead readback, duplicate prevention and cleanup verified')
+  }catch{
+   console.error('FAIL: staging Sheets verification could not be confirmed; no credentials or record details logged')
+  }
+ }
  build(env).listen(Number(env.PORT||3000),env.RENDER?'0.0.0.0':'127.0.0.1')
 }
