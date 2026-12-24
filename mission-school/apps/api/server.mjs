@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url'
 import {initial,apply,slots,report,ensure,stages,families} from './flow.mjs'
 import {grades,sessions,languages,counsel} from '../../packages/school-knowledge/demo.mjs'
 import {generate} from '../../packages/ai-counsellor/gemini.mjs'
+import {google, sync as syncGoogleLead, hasGoogleIdentity} from '../../integrations/google.mjs'
 const hash=x=>createHash('sha256').update(x).digest()
 const staff=['report','assign','advance','retry','reconcile','due','retention','simulate']
 const jobs=['','intake','chat','due','handoff','book','call','retry','report','optout','reconcile']
@@ -97,7 +98,31 @@ export function build(env=process.env){
  const old=db.requests.find(x=>x.owner===owner&&x.key===b.request_id)
  if(old){ensure(old.digest===digest,'Request ID reused',409);return out(old.result)}
  const next=structuredClone(db)
+ const before=op==='erase'?next.leads.filter(l=>l.session_id===b.session_id):[]
  const result=op==='assign'?apply(next,'handoff',b,now):op==='simulate'?apply(next,'due',{},now+25*3600000):apply(next,op,b,now)
+ // SQLite remains the durable staging CRM. Google Sheets is an isolated, consented
+ // mirror: failures are queued locally and never turn a successful intake into data loss.
+ if(hasGoogleIdentity(env)&&env.APP_ENV==='staging'){
+  const client=google(env)
+  const changed=result.id?next.leads.filter(l=>l.id===result.id):[]
+  const removed=op==='erase'?before:[]
+  for(const lead of [...changed,...removed]){
+   try{await syncGoogleLead(client,lead,removed.includes(lead))}
+   catch{
+    next.errors=next.errors.filter(e=>e.id!==lead.id)
+    next.errors.push({id:lead.id,reason:'Google Sheets sync pending'})
+   }
+  }
+  if(op==='retry'){
+   let synced=0
+   for(const pending of [...next.errors].filter(e=>e.reason==='Google Sheets sync pending')){
+    const lead=next.leads.find(l=>l.id===pending.id)
+    if(!lead)continue
+    try{await syncGoogleLead(client,lead);next.errors=next.errors.filter(e=>e.id!==lead.id);synced++}catch{}
+   }
+   result.count=(result.count||0)+synced
+  }
+ }
  if(op!=='erase')next.requests=[...next.requests.slice(-999),{key:b.request_id,digest,owner,result,id:result.id}]
  if(store)store.save(partition,next);else commit(next)
  out(result)
