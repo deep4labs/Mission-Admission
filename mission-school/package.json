@@ -1,0 +1,1 @@
+{"name":"agyan360-mission-school","private":true,"type":"module","engines":{"node":">=20"},"scripts":{"start":"node apps/api/server.mjs","test":"node --test tests/*.test.mjs","check":"node --check apps/web/app.js && node --check apps/api/server.mjs"}}
