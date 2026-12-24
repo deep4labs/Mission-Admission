@@ -9,6 +9,7 @@ import {generate} from '../../packages/ai-counsellor/gemini.mjs'
 import {google, sync as syncGoogleLead, hasGoogleIdentity} from '../../integrations/google.mjs'
 import {verifySyntheticLead} from '../../integrations/verify-render-google.mjs'
 import {supabase, hasSupabase} from '../../integrations/supabase-crm.mjs'
+import {hasN8nImport, importStagingWorkflows} from '../../integrations/n8n-import.mjs'
 const hash=x=>createHash('sha256').update(x).digest()
 const staff=['report','assign','advance','retry','reconcile','due','retention','simulate']
 const jobs=['','intake','chat','due','handoff','book','call','retry','report','optout','reconcile']
@@ -165,6 +166,13 @@ if(process.argv[1]===fileURLToPath(import.meta.url)){
  if(process.env.APP_ENV==='production')throw Error('Demo only')
  const env={STATE_FILE:'.demo.json',...process.env}
  if(!env.ADMIN_TOKEN&&!env.RENDER){env.ADMIN_TOKEN=randomBytes(24).toString('hex');console.log('Local staff login for this run',env.ADMIN_TOKEN)}
+ if(hasN8nImport(env)){
+  void importStagingWorkflows(env).then(result=>{
+   console.log('Staging n8n import:',result.created,'created,',result.alreadyPresent,'already present; all remain inactive pending credential setup')
+  }).catch(()=>{
+   console.error('Staging n8n import failed; workflow details and API credentials were not logged')
+  })
+ }
  if(env.APP_ENV==='staging'&&env.STAGING_GOOGLE_VERIFY_ON_STARTUP==='true'){
   try{
    await verifySyntheticLead(google(env))
