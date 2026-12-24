@@ -24,7 +24,7 @@ function appointment(l){
  link.textContent='Download demo calendar event (.ics)'
  return link
 }
-async function times(){options=await api('options');fill('slot',options.slots)
+async function times(){options=await api('options');$('ai').checked=options.aiReady;fill('slot',options.slots)
  for(const item of $('slot').options)item.textContent=localTime(item.value)
  if(!options.aiReady)$('aiLabel').hidden=true
  if(options.sandbox){
