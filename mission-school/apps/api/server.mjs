@@ -1,0 +1,90 @@
+import http from 'node:http'
+import {readFileSync,writeFileSync,renameSync,existsSync} from 'node:fs'
+import {randomBytes,createHash,timingSafeEqual} from 'node:crypto'
+import {fileURLToPath} from 'node:url'
+import {initial,apply,slots,report,ensure,stages,families} from './flow.mjs'
+import {grades,sessions,languages,counsel} from '../../packages/school-knowledge/demo.mjs'
+import {generate} from '../../packages/ai-counsellor/gemini.mjs'
+const hash=x=>createHash('sha256').update(x).digest()
+const staff=['report','assign','advance','retry','reconcile','due','retention','simulate']
+const jobs=['','intake','chat','due','handoff','book','call','retry','report','optout','reconcile']
+export function build(env=process.env){
+ const file=env.STATE_FILE
+ let db=file&&existsSync(file)?JSON.parse(readFileSync(file)):initial()
+ function commit(next){
+ if(file){writeFileSync(file+'.tmp',JSON.stringify(next),{mode:0o600});renameSync(file+'.tmp',file)}
+ db=next
+ }
+ function cleanup(){
+ const next=structuredClone(db)
+ if(apply(next,'retention',{}).removed)commit(next)
+ }
+ cleanup()
+ const timer=setInterval(cleanup,3600000);timer.unref()
+ const rates=new Map()
+ const server=http.createServer(async(req,res)=>{
+ res.setHeader('Cache-Control','no-store')
+ res.setHeader('X-Content-Type-Options','nosniff')
+ res.setHeader('Content-Security-Policy',"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+ function out(data,code=200){res.writeHead(code,{'content-type':'application/json'});res.end(JSON.stringify(data))}
+ try{
+ const url=req.url, now=Date.now()
+ if(url==='/healthz')return out({ok:true,mode:'synthetic'})
+ if(req.method==='GET'&&['/','/app.js','/style.css'].includes(url)){
+ res.setHeader('Content-Type',({'/':'text/html','/app.js':'text/javascript','/style.css':'text/css'})[url]+'; charset=utf-8')
+ return res.end(readFileSync(new URL('../web'+(url==='/'?'/index.html':url),import.meta.url)))
+ }
+ const ip=req.socket.remoteAddress
+ const rate=rates.get(ip)
+ if(!rate||rate.until<=now)rates.set(ip,{until:now+60000,n:1})
+ else ensure(++rate.n<=120,'Wait a minute',429)
+ if(url==='/api/options')return out({families,grades,stages,sessions,slots:slots(db,now)})
+ ensure(req.method==='POST'&&url.startsWith('/api/'),'Missing route',404)
+ ensure(req.headers['content-type']?.split(';')[0]==='application/json','JSON required',415)
+ const job=/^\/api\/wf\/(0[1-9]|10)$/.exec(url)
+ const op=job?jobs[Number(job[1])]:url.slice(5)
+ ensure(job||['chat','intake','optout','erase','handoff','book',...staff].includes(op),'Unknown route',404)
+ const privileged=!!job||staff.includes(op)
+ if(privileged){
+ const secret=job?env.AUTOMATION_TOKEN:env.ADMIN_TOKEN
+ ensure(secret?.length>=24&&timingSafeEqual(hash(req.headers.authorization||''),hash('Bearer '+secret)),'Access denied',401)
+ }
+ let size=0;const chunks=[]
+ for await(const chunk of req){size+=chunk.length;ensure(size<=40000,'Request too large',413);chunks.push(chunk)}
+ const b=JSON.parse(Buffer.concat(chunks).toString())
+ ensure(b&&typeof b==='object'&&!Array.isArray(b))
+ const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(x)
+ if(!privileged||['intake','call','optout','book','handoff'].includes(op))ensure(uuid(b.session_id),'Session required')
+ else delete b.session_id
+ if(op==='report')return out(report(db))
+ if(op==='chat'){
+ ensure(languages.includes(b.language)&&Array.isArray(b.history)&&b.history.length<=20&&b.history.at(-1)?.role==='user')
+ ensure(b.history.every(t=>['user','model'].includes(t?.role)&&typeof t.text==='string'&&t.text.trim()&&t.text.length<=800&&!/@|(?:\d[ .-]*){7}/.test(t.text)),'Use demo questions only')
+ const answer=counsel(b.history,b.language)
+ if(env.GEMINI_API_KEY&&env.GEMINI_MODEL&&b.allowAI===true){
+ try{
+ const reply=await generate(b,b.history.map(({role,text})=>({role,parts:[{text}]})))
+ if(reply)return out({...answer,reply,engine:'Gemini'})
+ }catch{}
+ }
+ return out(answer)
+ }
+ ensure(uuid(b.request_id),'Request ID required')
+ const owner=b.session_id||'staff',digest=hash(JSON.stringify([op,b])).toString('hex')
+ const old=db.requests.find(x=>x.owner===owner&&x.key===b.request_id)
+ if(old){ensure(old.digest===digest,'Request ID reused',409);return out(old.result)}
+ const next=structuredClone(db)
+ const result=op==='assign'?apply(next,'handoff',b,now):op==='simulate'?apply(next,'due',{},now+25*3600000):apply(next,op,b,now)
+ if(op!=='erase')next.requests=[...next.requests.slice(-999),{key:b.request_id,digest,owner,result,id:result.id}]
+ commit(next);out(result)
+ }catch(e){out({error:e.code>=400&&e.code<=599?e.message:'Unable to process request'},Number.isInteger(e.code)&&e.code>=400&&e.code<=599?e.code:e instanceof SyntaxError?400:500)}
+ })
+ server.on('close',()=>clearInterval(timer))
+ return server
+}
+if(process.argv[1]===fileURLToPath(import.meta.url)){
+ if(process.env.APP_ENV==='production')throw Error('Demo only')
+ const env={STATE_FILE:'.demo.json',...process.env}
+ if(!env.ADMIN_TOKEN&&!env.RENDER){env.ADMIN_TOKEN=randomBytes(24).toString('hex');console.log('Local staff login for this run',env.ADMIN_TOKEN)}
+ build(env).listen(Number(env.PORT||3000),env.RENDER?'0.0.0.0':'127.0.0.1')
+}
