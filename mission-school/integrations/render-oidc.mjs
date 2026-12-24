@@ -26,9 +26,10 @@ export function renderOidcToken(env,request=fetch,read=readFileSync){
     throw Error('Staging Google identity provider mismatch')
 
   const uri=new URL(config.service_account_impersonation_url||'')
-  const email=encodeURIComponent(env.GCP_SERVICE_ACCOUNT_EMAIL)
+  const prefix='/v1/projects/-/serviceAccounts/'
   if(uri.protocol!=='https:'||uri.hostname!=='iamcredentials.googleapis.com'||
-     uri.pathname!=='/v1/projects/-/serviceAccounts/'+email+':generateAccessToken'||
+     !uri.pathname.startsWith(prefix)||
+     decodeURIComponent(uri.pathname.slice(prefix.length))!==env.GCP_SERVICE_ACCOUNT_EMAIL+':generateAccessToken'||
      uri.search||uri.hash)
     throw Error('Staging service-account mismatch')
 
