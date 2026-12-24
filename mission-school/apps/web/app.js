@@ -45,10 +45,26 @@ function render(){
  $('optout').disabled=$('erase').disabled=!id
 }
 $('ai').checked=false
+let voiceState='ready'
+function setVoice(state){
+ voiceState=state
+ const labels={ready:'● तैयार · Ready',listening:'● सुन रही हूँ · Listening',thinking:'● सोच रही हूँ · Thinking',speaking:'● बोल रही हूँ · Speaking'}
+ $('voiceStatus').textContent=labels[state]||labels.ready
+ for(const el of document.querySelectorAll('[data-voice]'))el.classList.toggle('active',el.dataset.voice===state)
+}
+function showScreen(screen){
+ if(screen!=='staff')lock()
+ $('portal').hidden=screen==='staff'
+ $('admin').hidden=screen!=='staff'
+ $('reception').hidden=screen!=='reception'
+ $('booking').hidden=screen!=='booking'
+ for(const [id,target] of [['home','reception'],['bookingNav','booking'],['desk','staff']])$(id).setAttribute('aria-pressed',String(screen===target))
+}
 let busy=false
 async function send(text,mode='text'){
  if(busy||!text.trim())return
  busy=true
+ setVoice('thinking')
  try{
  const before=sid
  const history=[...turns,{role:'user',text}].slice(-20)
@@ -57,22 +73,24 @@ async function send(text,mode='text'){
  conversationState=d.state||conversationState;turns=[...history,{role:'model',text:d.reply,engine:d.engine}];render()
  if(options.grades.includes(d.grade))$('grade').value=d.grade
  if(d.session)$('session').value=d.session
- if(d.action==='visit'||d.handoff){const visit=d.action==='visit'||/visit|tour|विज़िट|स्कूल आना/i.test(text);$('intent').value=visit?'visit':'counsellor';$('intent').onchange();if(visit){$('times').hidden=false;$('lead').scrollIntoView({behavior:'smooth',block:'center'});$('slot').focus({preventScroll:true})}}
+ if(d.action==='visit'||d.handoff){const visit=d.action==='visit'||/visit|tour|विज़िट|स्कूल आना/i.test(text);$('intent').value=visit?'visit':'counsellor';$('intent').onchange();showScreen('booking');if(visit){$('times').hidden=false;$('lead').scrollIntoView({behavior:'smooth',block:'center'});$('slot').focus({preventScroll:true})}else{$('lead').scrollIntoView({behavior:'smooth',block:'center'})}}
  $('question').value=''
  if(mode==='voice'&&'speechSynthesis'in window){
- const u=new SpeechSynthesisUtterance(d.reply);u.lang=$('language').value==='en'?'en-IN':'hi-IN';u.rate=.95;speechSynthesis.speak(u)}
- }finally{busy=false}
+ const u=new SpeechSynthesisUtterance(d.reply);u.lang=$('language').value==='en'?'en-IN':'hi-IN';u.rate=.95;u.onend=u.onerror=()=>setVoice('ready');setVoice('speaking');speechSynthesis.speak(u)}
+ }finally{busy=false;if(voiceState!=='speaking')setVoice('ready')}
 }
 $('memory').onchange=render
 $('chat').onsubmit=task(()=>send($('question').value))
 for(const button of $('chips').children)button.onclick=task(()=>send(button.textContent))
-$('stop').onclick=()=>window.speechSynthesis?.cancel()
+$('stop').onclick=()=>{window.speechSynthesis?.cancel();setVoice('ready')}
 $('mic').onclick=task(()=>{
  const R=window.SpeechRecognition||window.webkitSpeechRecognition
  if(!R)throw Error('Voice unavailable. Please type.')
  const r=new R();r.lang=$('language').value==='en'?'en-IN':'hi-IN'
  r.onresult=e=>task(()=>send(e.results[0][0].transcript,'voice'))()
- r.onerror=()=>$('notice').textContent='Please retry or type your question.'
+ r.onstart=()=>setVoice('listening')
+ r.onend=()=>{if(voiceState==='listening')setVoice('ready')}
+ r.onerror=()=>{$('notice').textContent='Please retry or type your question.';setVoice('ready')}
  r.start()
 })
 $('clear').onclick=()=>{turns=[];conversationState={};$('memory').checked=false;render();$('stop').click()}
@@ -96,8 +114,12 @@ $('optout').onclick=task(async()=>{await api('optout',{id});$('receipt').textCon
 $('reset').onclick=()=>{delete sessionStorage.lead;id=null;sid=sessionStorage.sid=uuid();$('lead').reset();$('ai').checked=false;$('grade').value='Class 5';$('receipt').textContent='';$('clear').click();$('intent').onchange();task(times)()}
 $('erase').onclick=task(async()=>{await api('erase',{id});$('reset').click();$('notice').textContent='Enquiry erased.'})
 function lock(){access='';$('dashboard').hidden=true;$('login').hidden=false;for(const k of ['records','metrics','activity'])$(k).replaceChildren()}
-$('home').onclick=()=>{lock();$('portal').hidden=false;$('admin').hidden=true;task(times)()}
-$('desk').onclick=()=>{$('portal').hidden=true;$('admin').hidden=false}
+$('home').onclick=()=>{showScreen('reception');task(times)()}
+$('bookingNav').onclick=$('bookFromReception').onclick=$('staffBooking').onclick=()=>{showScreen('booking');window.scrollTo({top:0,behavior:'smooth'})}
+$('backReception').onclick=$('staffHome').onclick=$('home').onclick
+$('desk').onclick=()=>{showScreen('staff');window.scrollTo({top:0,behavior:'smooth'})}
+$('chooseCounsellor').onclick=()=>{$('intent').value='counsellor';$('intent').onchange();$('parent').focus()}
+document.querySelector('.brand').onclick=e=>{e.preventDefault();$('home').click()}
 $('logout').onclick=lock
 async function refresh(){
  const d=await api('report',{})
