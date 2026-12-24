@@ -1,0 +1,117 @@
+{
+  "name": "अGyan360 WF04 Counsellor handoff",
+  "nodes": [
+    {
+      "id": "4e69dee1-d82d-4bf1-86a8-115ccf6d437b",
+      "name": "Receive",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "path": "agyan360-demo-04",
+        "options": {}
+      },
+      "notes": "Use an inbound Header Auth credential",
+      "notesInFlow": true,
+      "webhookId": "db6c7615-8137-4d17-9b4f-3c48798b9687"
+    },
+    {
+      "id": "7cef7f6d-ab01-4dc7-bd70-6095258ff327",
+      "name": "Prepare request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const b=$input.first().json.body;if(!b||typeof b.request_id!=='string'||b.request_id.length!==36)throw Error('Request ID required');return [{json:b}]"
+      },
+      "notes": "Keep the request ID stable on retry",
+      "notesInFlow": true
+    },
+    {
+      "id": "a7865a96-415e-45fd-aa0a-7834dbd5b41c",
+      "name": "Counsellor handoff",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://demo.invalid/api/wf/04",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "notes": "API enforces permissions, validation and consent",
+      "notesInFlow": true,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "db0c459e-5b98-45e3-92ba-dabf40d126f7",
+      "name": "Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -340
+      ],
+      "parameters": {
+        "content": "## अGyan360 WF04 Counsellor handoff\nSet demo host and Header Auth. Fail closed after two attempts. Synthetic input only.\n{\"session_id\":\"00000000-0000-4000-8000-000000000001\",\"id\":\"USE_WF01_RESULT_ID\",\"owner\":\"Anita\",\"request_id\":\"c5d13cac-ec9c-47e5-9225-cf6aa4b6ac34\"}",
+        "width": 720,
+        "height": 240
+      },
+      "notes": "Setup",
+      "notesInFlow": true
+    }
+  ],
+  "connections": {
+    "Receive": {
+      "main": [
+        [
+          {
+            "node": "Prepare request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare request": {
+      "main": [
+        [
+          {
+            "node": "Counsellor handoff",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  }
+}
