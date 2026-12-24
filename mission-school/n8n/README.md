@@ -22,3 +22,6 @@ The API owns validation and all business rules. WF09 only stops contact. Erasure
 ## Live staging runtime status (24 December 2026)
 
 The existing free Render n8n service is `https://n8n-service-tztm.onrender.com` and its current image reports n8n **3.7.6**. The workflow exports above were authored against a target import test of **1.123.0**. They have **not** been imported into the live 3.7.6 runtime. The live n8n Postgres database currently reports zero workflows, zero API keys and zero executions. Do not claim workflow execution or activate these exports until node compatibility has been tested against a disposable copy of the current runtime and an authenticated n8n API session is available. The 10 exported examples are tested against the demo API by repository regression tests only; this is not n8n execution.
+
+
+The Mission School staging API currently has no `AUTOMATION_TOKEN` environment variable, and the live n8n database has zero credentials. The workflow exports require a dedicated staging-only Bearer token in an n8n HTTP Header Auth credential. Do not reuse a production token or place a token in a workflow JSON. Until an authenticated n8n API session is available to create the credential and import compatible workflow versions, the live workflows remain unconfigured.
