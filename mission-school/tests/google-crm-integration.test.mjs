@@ -37,11 +37,11 @@ test('staging intake mirrors one synthetic lead to Sheets and prevents duplicate
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
  t.after(async()=>{globalThis.fetch=original;await new Promise(resolve=>server.close(resolve));rmSync(dir,{recursive:true,force:true})})
  const base='http://127.0.0.1:'+server.address().port
- const options=await fetch(base+'/api/options')
+ const options=await original(base+'/api/options')
  const cookie=options.headers.get('set-cookie').split(';')[0]
  const session_id=randomUUID()
  async function intake(){
-  const response=await fetch(base+'/api/intake',{method:'POST',headers:{cookie,'Content-Type':'application/json'},body:JSON.stringify({session_id,request_id:randomUUID(),parent:'Mira Demo',grade:'Class 5',intent:'enquiry',session:'2027–28',language:'hi',consent:true,channel:'none'})})
+  const response=await original(base+'/api/intake',{method:'POST',headers:{cookie,'Content-Type':'application/json'},body:JSON.stringify({session_id,request_id:randomUUID(),parent:'Mira Demo',grade:'Class 5',intent:'enquiry',session:'2027–28',language:'hi',consent:true,channel:'none'})})
   assert.equal(response.status,200)
   return response.json()
  }
