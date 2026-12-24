@@ -24,7 +24,7 @@ function appointment(l){
  link.textContent='Download demo calendar event (.ics)'
  return link
 }
-async function times(){options=await api('options');$('ai').checked=options.aiReady;fill('slot',options.slots)
+async function times(){options=await api('options');$('ai').checked=!!options.aiReady&&$('ai').checked;fill('slot',options.slots)
  for(const item of $('slot').options)item.textContent=localTime(item.value)
  if(!options.aiReady)$('aiLabel').hidden=true
  if(options.sandbox){
@@ -44,6 +44,7 @@ function render(){
  $('log').scrollTop=$('log').scrollHeight
  $('optout').disabled=$('erase').disabled=!id
 }
+$('ai').checked=false
 let busy=false
 async function send(text,mode='text'){
  if(busy||!text.trim())return
@@ -92,7 +93,7 @@ $('lead').onsubmit=task(async()=>{
  if(data.fail&&!answer.duplicate)$('receipt').textContent+=' CRM sync pending. Check sync queue in staff desk. No visit or callback was arranged.'
 })
 $('optout').onclick=task(async()=>{await api('optout',{id});$('receipt').textContent='Contact stopped. No further reminders.'})
-$('reset').onclick=()=>{delete sessionStorage.lead;id=null;sid=sessionStorage.sid=uuid();$('lead').reset();$('grade').value='Class 5';$('receipt').textContent='';$('clear').click();$('intent').onchange();task(times)()}
+$('reset').onclick=()=>{delete sessionStorage.lead;id=null;sid=sessionStorage.sid=uuid();$('lead').reset();$('ai').checked=false;$('grade').value='Class 5';$('receipt').textContent='';$('clear').click();$('intent').onchange();task(times)()}
 $('erase').onclick=task(async()=>{await api('erase',{id});$('reset').click();$('notice').textContent='Enquiry erased.'})
 function lock(){access='';$('dashboard').hidden=true;$('login').hidden=false;for(const k of ['records','metrics','activity'])$(k).replaceChildren()}
 $('home').onclick=()=>{lock();$('portal').hidden=false;$('admin').hidden=true;task(times)()}
