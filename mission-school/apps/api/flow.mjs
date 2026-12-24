@@ -41,7 +41,10 @@ export function apply(db,op,b,now=Date.now()){
  const candidate={...contact,session_id:b.session_id,parent_name:b.parent,student_name:b.student?'Student '+(i+1):null,grade_interest:b.grade,academic_session:b.session}
  const status=match(db.leads,candidate)
  ensure(status!=='conflict','Possible shared contact. Review separately.',409)
- if(status==='duplicate')return {duplicate:true,id:db.leads.find(l=>l.session_id===b.session_id).id}
+ if(status==='duplicate'){
+ const existing=db.leads.find(l=>l.session_id===b.session_id)
+ return {duplicate:true,id:existing.id,slot:existing.slot,owner:existing.assigned_counsellor}
+ }
  const l={...candidate,id:crypto.randomUUID(),project:'Mission School',brand:'अGyan360',language:b.language,lead_status:stages[0],source:op==='call'?'Missed call':'Portal',source_branch_or_env:'demo',consent_flag:true,consent_timestamp:at,preferred_contact_channel:b.channel,next_followup_at:b.channel==='none'?null:future(24),assigned_counsellor:null,created_at:at,priority:b.intent==='enquiry'?'Normal':'High',summary:b.grade+' · '+b.intent+' · '+b.session,next_action:'Review enquiry'}
  db.leads.push(l);event(l,'Consent recorded');sync(l,b.fail===true)
  return {id:l.id,duplicate:false}
@@ -58,7 +61,7 @@ export function apply(db,op,b,now=Date.now()){
  if(op==='retry'||op==='reconcile'||op==='due'){
  let count=0
  for(const l of db.leads){
- if(op==='retry'&&db.errors.some(e=>e.id===l.id)){sync(l);count++}
+ if(op==='retry'&&db.errors.some(e=>e.id===l.id&&e.reason==='Simulated CRM timeout')){sync(l);count++}
  if(op==='reconcile'&&db.mirror[l.id]?.updated_at!==l.updated_at&&!db.errors.some(e=>e.id===l.id)){db.errors.push({id:l.id,reason:'Review version mismatch'});count++}
  if(op==='due'&&l.consent_flag&&l.preferred_contact_channel!=='none'&&l.next_followup_at&&Date.parse(l.next_followup_at)<=now&&(!l.last||now-Date.parse(l.last)>=86400000)){
  event(l,'Simulated '+l.preferred_contact_channel+' reminder · '+l.next_action);l.last=at;l.next_followup_at=null;sync(l);count++
@@ -70,13 +73,14 @@ export function apply(db,op,b,now=Date.now()){
  if(op==='optout'){
  l.preferred_contact_channel='none';l.next_followup_at=null;l.optout_at=at;event(l,'Contact stopped')
  }else if(op==='book'){
- if(l.slot===b.slot&&l.slot)return {slot:l.slot}
+ if(l.slot)return {slot:l.slot,existing:true}
  ensure(slots(db,now).includes(b.slot),'Choose a free slot',409)
  l.slot=b.slot;l.next_action='Confirm attendance'
  if(l.preferred_contact_channel!=='none')l.next_followup_at=new Date(Math.max(now,Date.parse(b.slot)-86400000)).toISOString()
  event(l,'Visit reserved in demo calendar')
  }else if(op==='handoff'){
  ensure(['Anita','Ravi'].includes(b.owner))
+ if(l.assigned_counsellor===b.owner)return {id:l.id}
  l.assigned_counsellor=b.owner;l.priority='High';l.next_action='Counsellor review';event(l,'Simulated staff alert · '+b.owner)
  }else if(op==='advance'){
  const index=stages.indexOf(l.lead_status)+1
