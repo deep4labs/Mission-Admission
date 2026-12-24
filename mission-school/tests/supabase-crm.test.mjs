@@ -15,7 +15,7 @@ test('Supabase CRM requires staging-only server secret and upserts/readbacks one
    const value=JSON.parse(options.body)[0];rows.set(value.lead_id,value)
    return {ok:true,status:201,json:async()=>[value]}
   }
-  if(options.method==='GET')return {ok:true,status:200,json:async()=>rows.has(id)?[rows.get(id)]:[]}
+  if(!options.method||options.method==='GET')return {ok:true,status:200,json:async()=>rows.has(id)?[rows.get(id)]:[]}
   if(options.method==='DELETE'){rows.delete(id);return {ok:true,status:204}}
   throw Error('unexpected method')
  }
