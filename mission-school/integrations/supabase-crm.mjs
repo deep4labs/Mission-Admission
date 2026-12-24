@@ -8,7 +8,7 @@ export function supabase(env=process.env){
  const key=env.SUPABASE_SECRET_KEY
  if(!key.startsWith('sb_secret_')&&!key.startsWith('eyJ'))throw Error('Supabase backend secret key required')
  async function request(path,init={}){
-  const response=await fetch(base+'/rest/v1/'+path,{...init,headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json',...(init.headers||{})},signal:AbortSignal.timeout(12000)})
+  const response=await fetch(base+'/rest/v1/'+path,{...init,headers:{apikey:key,...(key.startsWith('eyJ')?{Authorization:'Bearer '+key}:{}),'Content-Type':'application/json',...(init.headers||{})},signal:AbortSignal.timeout(12000)})
   if(!response.ok)throw Error('Supabase CRM request failed: '+response.status)
   return response.status===204?[]:response.json()
  }
