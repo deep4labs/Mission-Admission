@@ -49,6 +49,6 @@ export function deriveConversationState(history=[],language='hi',prior={}){
  }else if(state.topic==='fees'&&/^(?:and how much|aur kitni|और कितनी|kitni|कितनी)$/.test(last)){
   clarification=null
  }
- const action=state.intent==='visit'?'visit':null
+ const action=visit.test(last)?'visit':/\\b(?:counsell?or|call\\s+me|callback|talk\\s+to\\s+someone)\\b|काउंसलर|बात\\s*करना/i.test(last)?'counsellor':null
  return {state,clarification,action,sessionValid:!!(state.academicYear&&available),sessionPast:past,sessionUnavailable:unavailable,lastMessage:last}
 }
