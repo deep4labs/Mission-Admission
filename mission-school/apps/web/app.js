@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id),uuid=()=>crypto.randomUUID()
-let sid=sessionStorage.sid||uuid(),id=sessionStorage.lead,access='',options
+let sid=sessionStorage.sid||uuid(),id=sessionStorage.lead,access='',options,conversationState={}
 sessionStorage.sid=sid
 let turns=JSON.parse(localStorage.agyanChat||'[]')
 $('memory').checked=!!localStorage.agyanChat
@@ -51,12 +51,12 @@ async function send(text,mode='text'){
  try{
  const before=sid
  const history=[...turns,{role:'user',text}].slice(-20)
- const d=await api('chat',{history,language:$('language').value,mode,allowAI:$('ai').checked})
+ const d=await api('chat',{history,state:conversationState,language:$('language').value,mode,allowAI:$('ai').checked})
  if(before!==sid)return
- turns=[...history,{role:'model',text:d.reply,engine:d.engine}];render()
+ conversationState=d.state||conversationState;turns=[...history,{role:'model',text:d.reply,engine:d.engine}];render()
  if(options.grades.includes(d.grade))$('grade').value=d.grade
  if(d.session)$('session').value=d.session
- if(d.handoff){$('intent').value=/visit|tour|विज़िट/i.test(text)?'visit':'counsellor';$('intent').onchange()}
+ if(d.action==='visit'||d.state?.intent==='visit'||d.handoff){const visit=d.action==='visit'||d.state?.intent==='visit'||/visit|tour|विज़िट|स्कूल आना/i.test(text);$('intent').value=visit?'visit':'counsellor';$('intent').onchange();if(visit){$('times').hidden=false;$('lead').scrollIntoView({behavior:'smooth',block:'center'});$('slot').focus({preventScroll:true})}}
  $('question').value=''
  if(mode==='voice'&&'speechSynthesis'in window){
  const u=new SpeechSynthesisUtterance(d.reply);u.lang=$('language').value==='en'?'en-IN':'hi-IN';u.rate=.95;speechSynthesis.speak(u)}
@@ -74,7 +74,7 @@ $('mic').onclick=task(()=>{
  r.onerror=()=>$('notice').textContent='Please retry or type your question.'
  r.start()
 })
-$('clear').onclick=()=>{turns=[];$('memory').checked=false;render();$('stop').click()}
+$('clear').onclick=()=>{turns=[];conversationState={};$('memory').checked=false;render();$('stop').click()}
 $('intent').onchange=()=>$('times').hidden=$('intent').value!=='visit'
 $('lead').onsubmit=task(async()=>{
  const data=Object.fromEntries(['parent','grade','language','session','intent','channel'].map(k=>[k,$(k).value]))
