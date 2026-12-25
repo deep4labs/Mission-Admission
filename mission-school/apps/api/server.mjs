@@ -107,7 +107,7 @@ export function build(env=process.env,dependencies={}){
  ensure(req.headers['content-type']?.split(';')[0]==='application/json','JSON required',415)
  const job=/^\/api\/wf\/(0[1-9]|10)$/.exec(url)
  const op=job?jobs[Number(job[1])]:url.slice(5)
- ensure(job||op.startsWith('knowledge/')||['chat','intake','update','optout','erase','handoff','book',...staff].includes(op),'Unknown route',404)
+ ensure(job||op.startsWith('knowledge/')||['chat','intake','update','optout','erase','handoff','book','telemetry',...staff].includes(op),'Unknown route',404)
  const knowledgeOp=!job&&['knowledge/list','knowledge/history','knowledge/edit','knowledge/approve','knowledge/disable'].includes(op)
  const privileged=!!job||staff.includes(op)||knowledgeOp
  if(store&&!job)ensure(scope,'Refresh to initialise your demo',401)
@@ -120,7 +120,7 @@ export function build(env=process.env,dependencies={}){
  const b=JSON.parse(Buffer.concat(chunks).toString())
  ensure(b&&typeof b==='object'&&!Array.isArray(b))
  const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(x)
- if(!privileged||['intake','call','optout','book','handoff'].includes(op))ensure(uuid(b.session_id),'Session required')
+ if(!privileged||['intake','call','optout','book','handoff','telemetry'].includes(op))ensure(uuid(b.session_id),'Session required')
  else delete b.session_id
  const partition=job?'automation':scope
  if(knowledgeOp){
@@ -143,7 +143,7 @@ export function build(env=process.env,dependencies={}){
  // FAQ question can be sent externally, and only with two explicit booleans.
  turn.state.consent.externalAI=b.allowAI===true&&b.syntheticAdult===true
  const model=turn.adminKnowledge?null:await selectSyntheticTone(env,b,turn,dependencies.aiFetch||fetch)
- if(!job&&scope&&uuid(b.session_id))metrics.record(scope,hash(b.session_id).toString('hex'),turn,b.history,Date.now()-now)
+ if(!job&&scope&&uuid(b.session_id)){metrics.record(scope,hash(b.session_id).toString('hex'),turn,b.history,Date.now()-now);if(turn.action==='counsellor')metrics.recordSignal(scope,hash(b.session_id).toString('hex'),'human_escalation_request')}
  return out({state:turn.state,grade:turn.state.grade||'',session:turn.sessionValid?turn.state.academicYear:undefined,action:turn.action||null,handoff:!!turn.action,
   reply:model?.reply||turn.reply,engine:model?.engine||'Aarohi',intent:turn.kind,knowledge:turn.knowledge})
  }
