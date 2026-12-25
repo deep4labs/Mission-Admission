@@ -6,7 +6,7 @@ const patterns=[
  [/\b(?:class|grade)\s*(\d{1,2})\b|कक्षा\s*(\d{1,2})|क्लास\s*(\d{1,2})/i, m=>Number(m[1]||m[2]||m[3])],
  [/\b(?:class|grade)\s*(one|two|three|four|five|six|seven|eight)\b/i,m=>({one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8})[m[1].toLowerCase()]]
 ]
-const yearMatch=s=>s.match(/\b(20\d{2})\s*(?:[-–/]\s*(\d{2,4}))?\b/)
+const yearMatch=s=>[...s.matchAll(/\b(20\d{2})\s*(?:[-–/]\s*(\d{2,4}))?\b/g)].at(-1)||null
 const visit=/\b(?:school\s*)?(?:visit|visitt|visti|tour|campus|come\s+to\s+school)\b|स्कूल\s*विजिट|स्कूल\s*आना|विद्यालय\s*देखना|मुलाकात|विज़िट/i
 const fees=/\b(?:fee|fees|feez|feees|fess|tuition|cost|charges|how\s+much)\b|फीस|फ़ीस|शुल्क|कितनी\s*(?:फीस|रकम)|और\s*कितनी/i
 const admission=/\b(?:admission|admit|enroll|enrol|apply|dakhila|daakhila)\b|दाखिला|दाख़िला|प्रवेश|एडमिशन/i
@@ -20,7 +20,8 @@ export function deriveConversationState(history=[],language='hi',prior={}){
  for(const t of users){
   const q=norm(t.text)
   let grade=null
-  for(const [re,fn] of patterns){const m=q.match(re);if(m){grade=fn(m);break}}
+  let latest=-1
+  for(const [re,fn] of patterns){for(const m of q.matchAll(new RegExp(re.source,'gi'))){if(m.index>=latest){grade=fn(m);latest=m.index}}}
   const roman=q.match(/\bclass\s*(i{1,3}|iv|v|vi{0,2})\b/i)
   if(!grade&&roman)grade=gradeAliases[roman[1].toLowerCase()]||null
   if(!grade){const ordinal=q.match(/\b(?:class|grade|kaksha)\s*(\d{1,2})(?:st|nd|rd|th)\b|\b(\d{1,2})(?:st|nd|rd|th)\s*(?:class|grade)\b/i);if(ordinal)grade=Number(ordinal[1]||ordinal[2])}
