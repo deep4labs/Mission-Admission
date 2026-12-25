@@ -11,7 +11,7 @@ export function performanceCounters({clock=Date.now,maxScopes=500,maxSessions=25
   }
   return workspaces.get(scope)
  }
- const zero=()=>({turns:0,unanswered:0,repeated:0,gaps:0,latencySum:0,latencyMax:0,topics:{}})
+ const zero=()=>({turns:0,unanswered:0,repeated:0,gaps:0,latencySum:0,latencyMax:0,topics:{},signals:{}})
  return {
   record(scope,session,turn,history,latency){
    if(!scope||!session)return
@@ -29,16 +29,16 @@ export function performanceCounters({clock=Date.now,maxScopes=500,maxSessions=25
    for(const topic of gaps)m.topics[topic]=(m.topics[topic]||0)+1
    const ms=Math.max(0,Math.min(30000,Math.round(latency)||0));m.latencySum+=ms;m.latencyMax=Math.max(m.latencyMax,ms)
   },
-  erase(scope,session){get(scope)?.sessions.delete(session)},
+  recordSignal(scope,session,signal){\n   if(!scope||!session||!['voice_recognition_failure','guardian_marked_misunderstood','human_escalation_request'].includes(signal))return\n   const w=get(scope,true);if(!w.sessions.has(session)){if(w.sessions.size>=maxSessions)w.sessions.delete(w.sessions.keys().next().value);w.sessions.set(session,zero())}\n   const m=w.sessions.get(session);m.signals[signal]=(m.signals[signal]||0)+1\n  },\n  erase(scope,session){get(scope)?.sessions.delete(session)},
   view(scope,current){
    const w=get(scope),m=zero()
    for(const d of w?.sessions.values()||[]){
-    for(const k of ['turns','unanswered','repeated','gaps','latencySum'])m[k]+=d[k]
+    for(const k of ['turns','unanswered','repeated','gaps','latencySum'])m[k]+=d[k]\n    for(const [signal,n] of Object.entries(d.signals||{}))m.signals[signal]=(m.signals[signal]||0)+n
     m.latencyMax=Math.max(m.latencyMax,d.latencyMax)
     for(const [topic,n] of Object.entries(d.topics))m.topics[topic]=(m.topics[topic]||0)+n
    }
    const leads=current.leads
-   return {conversations:w?.sessions.size||0,turns:m.turns,unanswered:m.unanswered,repeated:m.repeated,knowledgeGaps:m.gaps,gapTopics:m.topics,averageLatencyMs:m.turns?Math.round(m.latencySum/m.turns):null,maxLatencyMs:m.turns?m.latencyMax:null,windowStarted:w?.startedAt||null,
+   return {conversations:w?.sessions.size||0,turns:m.turns,unanswered:m.unanswered,repeated:m.repeated,knowledgeGaps:m.gaps,gapTopics:m.topics,averageLatencyMs:m.turns?Math.round(m.latencySum/m.turns):null,maxLatencyMs:m.turns?m.latencyMax:null,signals:m.signals,windowStarted:w?.startedAt||null,
     admissionEnquiries:leads.filter(l=>['enquiry','visit','counsellor','followup'].includes(l.intent)).length,
     qualifiedLeads:leads.filter(l=>l.intent!=='complaint'&&['Counselling','School Visit','Application','Document Verification','Admission Confirmed','Enrolled'].includes(l.lead_status)).length,
     visits:leads.filter(l=>l.slot).length,followupScheduled:leads.filter(l=>l.next_followup_at).length,followupProcessed:leads.filter(l=>l.last).length,escalated:leads.filter(l=>l.assigned_counsellor).length,complaintsOpen:leads.filter(l=>l.intent==='complaint'&&l.complaint_status!=='resolved').length,
