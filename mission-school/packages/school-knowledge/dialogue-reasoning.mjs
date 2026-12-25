@@ -36,7 +36,7 @@ export function interpretGuardian(history=[],language='hi',state={}){
  if(has('money')||(current.includes('पैसे')&&(current.includes('दिक्कत')||current.includes('कमी')))||(current.includes('फीस')&&(current.includes('ज्यादा')||current.includes('महंगी')||current.includes('महँगी'))))return {kind:'empathy',reply:t.money,confirmed}
  if(has('complaint'))return {kind:'complaint',reply:t.complaint,confirmed,needsHuman:true}
  if(has('objection'))return {kind:'objection',reply:t.objection,confirmed}
- if(has('hesitation')&&current.length>3)return {kind:'hesitation',reply:t.hesitation,confirmed}
+ if(has('hesitation')&&current.length>3&&!/(?:fees?|bus|transport|admission|class|grade|फीस|बस|कक्षा)/u.test(current))return {kind:'hesitation',reply:t.hesitation,confirmed}
  if(has('handoff'))return {kind:'handoff',reply:t.handoff,confirmed,needsHuman:true}
  if(has('correction'))return {kind:'correction',reply:t.correct,confirmed,correction:true}
  if(has('social'))return {kind:'social',reply:t.clarify,confirmed,needsClarification:true}
