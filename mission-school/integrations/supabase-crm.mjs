@@ -33,24 +33,21 @@ export function supabase(env=process.env){
 // The Postgres primary is independent of the legacy synthetic REST mirror.
 import {createRequire} from 'node:module'
 import {initial,stages} from '../apps/api/flow.mjs'
+import {postgresConnection,verifyBinding} from './postgres-connection.mjs'
 export function postgresStore(env){
- let url
- try{url=new URL(env.MISSION_DATABASE_URL)}catch{throw Error('Invalid dedicated database configuration')}
- if(!['staging','production'].includes(env.APP_ENV)||!/^db\.[a-z0-9]+\.supabase\.co$/.test(url.hostname)
-  ||url.protocol!=='postgresql:'||url.search||url.hash||!url.password||!/^mission_[a-z0-9_]+$/.test(url.username)
-  ||!/^([0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12})$/.test(env.SUPABASE_SCHOOL_ID||'')||env.STAGING_DB||env.SUPABASE_SECRET_KEY)throw Error('Invalid dedicated database configuration')
- const postgres=createRequire(import.meta.url)('postgres')
- const sql=postgres(url.href,{ssl:{rejectUnauthorized:true},max:4,connect_timeout:8,idle_timeout:20})
- return schoolStore(sql,env.SUPABASE_SCHOOL_ID,env.APP_ENV)
+ const {options,expectedRole}=postgresConnection(env)
+ let sql
+ try{sql=createRequire(import.meta.url)('postgres')(options)}catch{throw Error('Database client initialization failed')}
+ return schoolStore(sql,env.SUPABASE_SCHOOL_ID,env.APP_ENV,expectedRole)
 }
 
-export function schoolStore(sql,school,environment){
+export function schoolStore(sql,school,environment,expectedRole){
  async function transaction(scope,fn,{delivery=false}={}){
-  return sql.begin(async tx=>{
-   const [binding]=await tx`select school,environment from mission.runtime_schools
+  try{return await sql.begin(async tx=>{
+   const [binding]=await tx`select school,environment,current_user::text as runtime_role from mission.runtime_schools
     where login=current_user and not exists(select 1 from pg_roles
       where rolname=current_user and (rolsuper or rolbypassrls))`
-   if(binding?.school!==school||binding?.environment!==environment)throw Error('School database binding mismatch')
+   verifyBinding(binding,school,environment,expectedRole)
    // Shared provider writes must be sequential even across server replicas.
    if(delivery)await tx`select pg_advisory_xact_lock(7170001)`
    if(scope!=null)await tx`select pg_advisory_xact_lock(hashtextextended(${school+':'+scope},0))`
@@ -113,12 +110,17 @@ export function schoolStore(sql,school,environment){
     if(!leads.length&&!outbox.length)await tx`delete from mission.workspaces where school=${school} and scope=${scope}`
    }
    return fn({read,save,tx})
-  })
+  })}catch(e){
+   if(!expectedRole)throw e
+   if(e?.code===409)rejectReplay()
+   if(e?.code==='23505')throw Object.assign(Error('Duplicate or unavailable slot'),{code:'23505'})
+   throw Error('School database operation failed')
+  }
  }
  return {
   transaction,read:scope=>transaction(scope,c=>c.read()),
   occupied:()=>transaction(null,async({tx})=>(await tx`select slot from mission.appointments where school=${school}`).map(r=>+r.slot)),
   scopes:()=>transaction(null,async({tx})=>(await tx`select scope from mission.workspaces where school=${school}`).map(r=>r.scope)),
-  close:()=>sql.end({timeout:5})
+  close:async()=>{try{await sql.end({timeout:5})}catch{if(!expectedRole)throw Error('Database close failed')}}
  }
 }
