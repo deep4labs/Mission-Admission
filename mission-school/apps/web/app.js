@@ -32,6 +32,7 @@ function appointment(l){
 }
 async function times(){options=await api('options');$('ai').checked=!!options.aiReady&&$('ai').checked;fill('slot',options.slots)
  for(const item of $('slot').options)item.textContent=localTime(item.value)
+ fill('callbackSlot',options.slots);for(const item of $('callbackSlot').options)item.textContent=localTime(item.value)
  $('aiLabel').hidden=!options.aiReady
  if(options.sandbox){
  $('token').hidden=true
@@ -248,6 +249,7 @@ $('probeSpeak').onclick=()=>{if(!busy){$('voiceProbeStatus').textContent='Playin
 
 $('clear').onclick=()=>{chatVersion++;turns=[];conversationState={};lastSpoken='';voiceFailures=0;pendingAction=null;$('chatAction').hidden=true;$('memory').checked=false;$('ai').checked=false;$('syntheticAdult').checked=false;render();$('stop').click()}
 $('intent').onchange=()=>{$('times').hidden=$('intent').value!=='visit';$('complaintFields').hidden=$('intent').value!=='complaint'}
+$('escalationType').onchange=()=>{const selected=$('escalationType').value;$('callbackFields').hidden=selected!=='callback';$('escalationConsentWrap').hidden=!selected;$('escalationConsent').checked=false}
 $('lead').onsubmit=task(async()=>{
  const data=Object.fromEntries(['parent','grade','language','session','intent','channel'].map(k=>[k,$(k).value]))
  data.fail=$('fail').checked
@@ -258,16 +260,22 @@ $('lead').onsubmit=task(async()=>{
  const updating=!!id&&$('updateLead').checked
  const answer=await api(updating?'update':'intake',{...data,...(updating?{id}:{}),consent:$('consent').checked,student:$('student').checked,studentConsent:$('student').checked})
  id=sessionStorage.lead=answer.id;render()
- $('receipt').textContent=answer.updated?'Sample enquiry corrected. Contact settings unchanged.':answer.duplicate?'Existing enquiry found. Contact settings unchanged.':data.intent==='complaint'?'Sample complaint registered. No real complaint sent.':data.intent==='followup'?'Sample follow-up request saved. No real callback arranged.':'Sample enquiry saved.'
+ $('receipt').textContent=answer.updated?'Sample enquiry corrected. Contact settings unchanged.':answer.duplicate?'Existing enquiry found. Contact settings unchanged.':'Sample enquiry saved in the demo CRM.'
  $('updateLead').checked=false
  if(answer.slot){$('receipt').textContent+=' Existing visit · '+localTime(answer.slot);return}
- if(data.intent!=='enquiry'&&!data.fail){
- if(!answer.owner)await api('handoff',{id,owner:'Anita'});$('receipt').textContent+=' Assigned to '+(answer.owner||'Anita')+'.'
- if(data.intent==='visit'){
+ if(data.intent==='visit'&&!data.fail){
  const result=await api('book',{id,slot})
  $('receipt').textContent+=' Demo visit reserved · '+localTime(result.slot);await times()
- }}
- if(data.fail&&!answer.duplicate)$('receipt').textContent+=' CRM sync pending. Check sync queue in staff desk. No visit or callback was arranged.'
+ }
+ if($('escalationType').value&&!data.fail){
+  if(!$('escalationConsent').checked)throw Error('Please consent to share this demo enquiry summary before submitting an escalation.')
+  const payload={id,requestType:$('escalationType').value,consent:true}
+  if(payload.requestType==='callback'){if(!$('callbackSlot').value)throw Error('Choose a callback time first.');payload.callbackAt=new Date($('callbackSlot').value).toISOString()}
+  const request=await api('request-escalation',payload)
+  const labels={human:'Human counsellor assistance', 'urgent-complaint':'Urgent complaint review','principal-meeting':'Principal meeting request',callback:'Callback request'}
+  $('receipt').textContent+=' '+labels[payload.requestType]+' submitted successfully to the staff inbox (status: '+request.status+'). This is not a confirmed live transfer or completed callback.'
+ }
+ if(data.fail&&!answer.duplicate)$('receipt').textContent+=' CRM sync pending. Check sync queue in staff desk. No external message or callback was sent.'
  }finally{$('submit').disabled=false}
 })
 $('optout').onclick=task(async()=>{await api('optout',{id});$('receipt').textContent='Contact stopped. No further reminders.'})
