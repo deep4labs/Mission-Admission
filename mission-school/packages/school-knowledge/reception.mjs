@@ -46,6 +46,7 @@ export function receptionTurn(history,lang,prior={}){
  // Existing safeguards and explicit stop requests have precedence over any inferred intent.
  if(old.kind==='urgent')return say(old.kind,old.reply)
  if(old.kind==='ack')return say(old.kind,old.reply)
+ if(old.kind==='rephrase')return say(old.kind,old.reply)
  if(old.kind==='stop')return say(old.kind,old.reply)
  if(old.kind==='frustration'){const s=situationReply(frame,state,lang,old,prior);if(s)return say(s.kind,s.reply,s.rows,s.action);return say(old.kind,old.reply)}
  if(frame.uncertain){const s=situationReply(frame,state,lang,old,prior);if(s)return say(s.kind,s.reply,s.rows,s.action)}
