@@ -65,11 +65,12 @@ test('performance scope isolation, counts and erasure without storing transcript
  metrics.record('school-a','session-b',turn,history,20);now+=24*3600000;assert.equal(metrics.view('school-a',db).turns,0)
 })
 test('ROI excludes salary from net financial benefit and handles zero cost',()=>{
- const input={enquiries:200,duration:8,salary:20000,missed:15,conversion:10,fee:40000,cost:1000,coverage:70,recovery:50},r=calculateROI(input)
- assert.ok(Math.abs(r.hours-15.866666666666667)<1e-8)
- assert.equal(r.recovered,15);assert.equal(r.additional,1.5);assert.equal(r.annualRevenue,60000);assert.equal(r.monthlyRevenue,5000);assert.equal(r.net,4000);assert.equal(r.roi,400)
+ const input={enquiries:200,missed:15,recovery:50,duration:8,salary:20000,workHours:176,conversion:10,fee:40000,margin:35,cost:1000,setup:0,capacity:20},r=calculateROI(input)
+ assert.equal(r.recovered,15);assert.equal(r.additional,1.5);assert.equal(r.annualRevenue,60000);assert.equal(r.annualContribution,21000)
+ assert.equal(r.monthlyContribution,1750);assert.equal(r.netMonthly,750);assert.equal(r.roi,75)
+ assert.ok(r.staffCapacityValue>0)
  assert.equal(calculateROI({...input,cost:0}).roi,null)
- assert.equal(calculateROI({...input,enquiries:0}).net,-1000)
+ assert.equal(calculateROI({...input,enquiries:0}).netMonthly,-1000)
  assert.throws(()=>calculateROI({...input,missed:101}),/Invalid/)
 })
 test('cost empathy and multi-question recognition does not create an intake',()=>{
