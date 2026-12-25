@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url'
 import {initial,slots,report,ensure,stages,families} from './flow.mjs'
 import {grades,sessions,languages,counsel} from '../../packages/school-knowledge/demo.mjs'
 import {deriveConversationState} from '../../packages/school-knowledge/conversation-state.mjs'
+import {guardianTurn} from '../../packages/school-knowledge/guardian-intent.mjs'
 import {generate} from '../../packages/ai-counsellor/gemini.mjs'
 import {google} from '../../integrations/google.mjs'
 import {verifySyntheticLead} from '../../integrations/verify-render-google.mjs'
@@ -126,7 +127,9 @@ export function build(env=process.env,dependencies={}){
  ensure(b.history.every(t=>['user','model'].includes(t?.role)&&typeof t.text==='string'&&t.text.trim()&&t.text.length<=800&&!/@|(?:\d[ .-]*){7}/.test(t.text)),'Use demo questions only')
  const derived=deriveConversationState(b.history,b.language,b.state||{})
  const answer=counsel(b.history,b.language)
- const context={...answer,...derived,grade:derived.state.grade||answer.grade,session:derived.sessionValid?derived.state.academicYear:undefined,handoff:derived.action==='visit'||derived.state.intent==='counsellor'}
+ const turn=guardianTurn(b.history,b.language,derived)
+ const context={...answer,...derived,grade:derived.state.grade||answer.grade,session:derived.sessionValid?derived.state.academicYear:undefined,action:turn.action||null,handoff:!!turn.action}
+ if(turn.immediate)return out({...context,reply:turn.reply,engine:'Aarohi',intent:turn.kind})
  if(derived.clarification==='past-session'||derived.clarification==='unavailable-session'){
   const reply=b.language==='en'?(derived.sessionPast?'2025–26 is a past admission session. Did you mean 2027–28 or 2028–29?':'That admission session is not available in this demo. Would you like 2027–28 or 2028–29?'):b.language==='hinglish'?(derived.sessionPast?'2025–26 past session hai. Aap 2027–28 ya 2028–29 ke liye pooch rahe hain?':'Ye session demo mein available nahi hai. 2027–28 ya 2028–29?'):(derived.sessionPast?'2025–26 बीता हुआ सत्र है। क्या आप 2027–28 या 2028–29 के लिए पूछ रहे हैं?':'यह सत्र डेमो में उपलब्ध नहीं है। क्या आप 2027–28 या 2028–29 के लिए पूछ रहे हैं?')
   return out({...context,reply,engine:'Aarohi',clarification:derived.clarification})
@@ -137,11 +140,11 @@ export function build(env=process.env,dependencies={}){
  }
  if(env.GEMINI_API_KEY&&env.GEMINI_MODEL&&b.allowAI===true){
  try{
- const reply=await generate({...b,state:derived.state,topic:derived.state.topic,sessionPast:derived.sessionPast,sessionUnavailable:derived.sessionUnavailable},b.history.map(({role,text})=>({role,parts:[{text}]})))
+ const reply=await generate({...b,state:derived.state,topic:turn.kind==='clarify'?null:turn.kind,latestIntent:turn.kind,sessionPast:derived.sessionPast,sessionUnavailable:derived.sessionUnavailable},b.history.map(({role,text})=>({role,parts:[{text}]})))
  if(reply)return out({...context,reply:reply.replace(/\[(?:Latest confirmed class|Admission intent):[^\]]*\]\s*/gi,'').trim(),engine:'Gemini'})
  }catch{}
  }
- const fallback=derived.state.topic==='fees'?(b.language==='en'?'For '+(derived.state.grade||'this class')+', schools commonly have separate heads such as registration/admission, tuition, annual or activity charges, books, uniform and optional transport. These are general examples only; this demo has no approved fee amounts or official schedule. Would you like a checklist of questions to ask about the fee breakdown?':b.language==='hinglish'?' '+(derived.state.grade||'Is class')+' ke liye aam taur par registration/admission, tuition, annual/activity charges, books, uniform aur optional transport jaise fee heads ho sakte hain. Ye sirf general examples hain; demo school ka approved fee schedule ya amount available nahi hai. Kya aap fee breakdown poochne ke liye questions chahenge?':' '+(derived.state.grade||'इस कक्षा')+' के लिए आम तौर पर registration/admission, tuition, annual/activity charges, books, uniform और optional transport जैसे शुल्क मद हो सकते हैं। ये केवल सामान्य उदाहरण हैं; इस डेमो स्कूल की स्वीकृत फीस या कोई राशि उपलब्ध नहीं है। क्या फीस का विवरण पूछने के लिए सवालों की सूची चाहिए?'):derived.action==='visit'?(b.language==='en'?'For '+(derived.state.grade||'the requested class')+', sample visit slots are shown in the form. Choose a time and give the required consent to save a demo booking; this is not a real campus appointment.':b.language==='hinglish'?' '+(derived.state.grade||'Is class')+' ke liye sample visit slots form mein hain. Time select karke consent dein; tab demo booking save hogi. Ye real campus appointment nahi hai.':' '+(derived.state.grade||'इस कक्षा')+' के लिए नमूना विज़िट समय फॉर्म में उपलब्ध हैं। समय चुनें और आवश्यक सहमति दें; तभी डेमो बुकिंग सेव होगी। यह वास्तविक कैंपस अपॉइंटमेंट नहीं है.'):answer.reply; return out({...context,...answer,reply:fallback,grade:derived.state.grade||answer.grade,session:derived.sessionValid?derived.state.academicYear:undefined,handoff:context.handoff,action:derived.action,state:derived.state})
+ return out({...context,reply:turn.reply,engine:'Aarohi',intent:turn.kind})
  }
  ensure(uuid(b.request_id),'Request ID required')
  const owner=b.session_id||'staff',digest=hash(JSON.stringify([op,b])).toString('hex')
