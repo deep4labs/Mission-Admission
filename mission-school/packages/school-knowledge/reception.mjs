@@ -46,6 +46,8 @@ export function receptionTurn(history,lang,prior={}){
  // Existing safeguards and explicit stop requests have precedence over any inferred intent.
  if(old.kind==='urgent')return say(old.kind,old.reply)
  if(old.kind==='stop'&&!frame.interrupted)return say(old.kind,old.reply)
+ // Keep an explicit refusal or a clearly out-of-domain question on the established policy path.
+ if(old.kind==='off-topic'||old.kind==='ack'&&/^(?:no|nahi|nahin|नहीं|ना|जी नहीं)$/u.test(q))return say(old.kind,old.reply,[],old.action||null)
  // Conversational acts take precedence over admission-topic retrieval. This layer
  // interprets guardian intent without fabricating school facts or storing raw PII.
  const humanReply=conversationalReply(history,lang,state)
