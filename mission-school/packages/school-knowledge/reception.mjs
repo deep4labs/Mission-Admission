@@ -45,14 +45,20 @@ export function receptionTurn(history,lang,prior={}){
  if(privacy.test(q)||acts.privacy)return say('privacy',t('मैं निजी रिकॉर्ड, पासवर्ड या दूसरे अभिभावक की जानकारी साझा नहीं कर सकती। सामान्य स्कूल जानकारी पूछ सकते हैं।','Main private records, passwords ya doosre guardian ki jaankari share nahi kar sakti. School ki general jaankari pooch sakte hain.','I can’t disclose private records, passwords or another guardian’s information. I can help with general school information.'))
  // Existing safeguards and explicit stop requests have precedence over any inferred intent.
  if(old.kind==='urgent')return say(old.kind,old.reply)
+ if(old.kind==='ack')return say(old.kind,old.reply)
  if(old.kind==='stop'&&!frame.interrupted)return say(old.kind,old.reply)
  // Conversational acts take precedence over admission-topic retrieval. This layer
  // interprets guardian intent without fabricating school facts or storing raw PII.
  const humanReply=conversationalReply(history,lang,state)
  if(humanReply&&humanReply.kind==='stop')return say('stop',humanReply.reply)
- if(humanReply&&humanReply.kind==='handoff')return say('support',humanReply.reply,[], 'counsellor')
+ if(humanReply&&humanReply.kind==='greeting')return say('social',humanReply.reply)
+ if(humanReply&&humanReply.kind==='social'&&identity.test(q))return say('social',t('मैं आरोही हूँ। मैं स्कूल की AI रिसेप्शनिस्ट हूँ।','Main Aarohi hoon, school ki AI receptionist.','I’m Aarohi, the school’s AI receptionist.'))
+ if(humanReply&&humanReply.kind==='handoff'){
+  const kind=/\b(?:real person|human|real human)\b/u.test(q)?'human':/\bcounsellor\b/u.test(q)?'counsellor':'support'
+  return say(kind,humanReply.reply,[], 'counsellor')
+ }
  if(humanReply&&['complaint','empathy','objection','hesitation','social','greeting','clarify'].includes(humanReply.kind))
-  return say(humanReply.kind,humanReply.reply,[],humanReply.kind==='complaint'?'complaint':humanReply.needsHuman?'counsellor':null)
+  return say(humanReply.kind==='complaint'?'support':humanReply.kind,humanReply.reply,[],humanReply.kind==='complaint'?'complaint':humanReply.needsHuman?'counsellor':null)
  if(!frame.cancelled&&!frame.urgent){
   if(acts.closing&&old.kind!=='social')return say('social',t('धन्यवाद! फिर बात करेंगे। आपका दिन शुभ हो।','Shukriya! Phir baat karenge. Aapka din shubh ho.','Thank you! Speak again whenever you need. Have a good day.'))
   if(acts.pause){state.informationOnly=true;return say('stop',t('ज़रूर, आराम से सोचिए। कोई अनुरोध शुरू नहीं करूँगी।','Zaroor, aaram se sochiye. Koi request shuru nahi karungi.','Of course, take your time. I won’t initiate a request.'))}
