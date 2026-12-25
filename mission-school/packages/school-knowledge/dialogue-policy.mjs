@@ -29,8 +29,8 @@ function repeatCount(history,lang){
  for(let n=prev.length-1;n>=0;n--){if(!all.includes(normalizeGuardian(prev[n])))break;i++}
  return i
 }
-function repair(history,lang){
- const count=repeatCount(history,lang);const replies=repairReplies(lang)
+function repair(history,lang,previousRepairs=0){
+ const count=Math.max(previousRepairs,repeatCount(history,lang));const replies=repairReplies(lang)
  // Do not endlessly repeat even the final escalation. Silence/ack is a
  // short statement and never asks the guardian the same question again.
  return {kind:'repair',immediate:true,action:null,reply:replies[Math.min(count,replies.length-1)]}
@@ -58,10 +58,10 @@ export function dialoguePolicy(history,lang,derived,turn){
  if(human.test(q)&&!/\b(?:fees?|address|location|timings?|hours)\b|फीस|पता|समय/iu.test(q))return say('human',tr('ज़रूर। फॉर्म में काउंसलर का विकल्प चुन सकते हैं। अभी किसी वास्तविक व्यक्ति से कॉल या ट्रांसफर नहीं हुआ है।','Zaroor. Form mein counsellor ka option chun sakte hain. Abhi real call ya transfer nahi hua.','Of course. Choose the counsellor option in the form. No real call or transfer has occurred yet.'),'counsellor')
  if(offTopic.test(q)&&turn.kind==='clarify')return say('off-topic',tr('मैं स्कूल की रिसेप्शनिस्ट हूँ, इसलिए उस विषय में भरोसेमंद मदद नहीं कर पाऊँगी। स्कूल से जुड़ी जानकारी में मैं आपकी मदद कर सकती हूँ।','Main school receptionist hoon, isliye us topic par bharosemand madad nahi kar paungi. School ki jaankari mein madad kar sakti hoon.','I’m a school receptionist, so I’m not the right person for that topic. I can help with school-related information.'))
  if(turn.kind==='clarify'){
-  if(soundsWrong.test(q)||q.split(' ').length<=5||repeatCount(history,lang)>0||conversational.test(q))return repair(history,lang)
+  if(soundsWrong.test(q)||q.split(' ').length<=5||repeatCount(history,lang)>0||conversational.test(q))return repair(history,lang,derived.previousRepairs)
   // A longer coherent novel question may be interpreted by the optional
   // model only after explicit consent; otherwise use the safe repair reply.
-  return {...repair(history,lang),immediate:false}
+  return {...repair(history,lang,derived.previousRepairs),immediate:false}
  }
  if(correction.test(q)&&state.grade&&turn.kind==='admission'){
   const grade=gradeName(state,lang)

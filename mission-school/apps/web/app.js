@@ -43,8 +43,8 @@ function render(){
  turns=turns.slice(-20)
  if($('memory').checked){
   sessionStorage.agyanChat=JSON.stringify(turns)
-  const {grade,academicYear,intent,topic,language,children,activeChild,informationOnly,answeredTopics}=conversationState
-  sessionStorage.agyanContext=JSON.stringify({grade,academicYear,intent,topic,language,children,activeChild,informationOnly,answeredTopics})
+  const {version,grade,academicYear,intent,topic,language,children,activeChild,informationOnly,answeredTopics,pending,dialogue}=conversationState
+  sessionStorage.agyanContext=JSON.stringify({version,grade,academicYear,intent,topic,language,children,activeChild,informationOnly,answeredTopics,pending,dialogue})
  }else{delete sessionStorage.agyanChat;delete sessionStorage.agyanContext}
  $('log').replaceChildren()
  for(const t of turns.length?turns:[{text:'नमस्ते! मैं आरोही हूँ, स्कूल की AI रिसेप्शनिस्ट। बताइए, मैं आपकी क्या मदद कर सकती हूँ?',role:'model'}]){

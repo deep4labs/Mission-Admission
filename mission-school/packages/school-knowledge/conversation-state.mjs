@@ -40,26 +40,54 @@ const numberedGrade=(q,context,index)=> {
 const validTopic=x=>['fees','documents','admission-details','admission','visit','transport','timings','location','eligibility','facilities','counsellor','intro','age','availability','admission-process','admission-charges','uniform','books','curriculum','board','exams','scholarship','sibling','safety','ptm','sports','activities','holidays','refund','complaint','learning-support','contact'].includes(x)?x:null
 const validGrade=x=>grades.includes(x)?x:null
 const validYear=x=>typeof x==='string'&&/^20\d{2}–\d{2}$/.test(x)?x:null
-const childIndex=q=>/\b(?:second child|younger (?:one|child|son|daughter)|younger|dusra bachcha|doosra bachcha|chhota|chhoti)\b|दूसर[ाेी] बच्च|छोट[ाीे] (?:बच्च|बेट|वाल)|दूसरी वाली|दूसरे वाल/u.test(q)?1:/\b(?:first child|older (?:one|child|son|daughter)|elder|bada|badi|pehla bachcha)\b|पहला बच्च|पहले वाली|बड़[ाीे] (?:बच्च|बेट|वाल)/u.test(q)?0:null
+const childIndex=q=>{
+ const slots=[
+  /\b(?:first (?:child|kid|one)|older (?:one|child|son|daughter)|elder|bada|badi|pehla bachcha|first (?=is|in|class|grade))\b|पहला बच्च|पहले वाली|बड़[ाीे] (?:बच्च|बेट|वाल)/u,
+  /\b(?:second (?:child|kid|one)|younger (?:one|child|son|daughter)|younger|dusra bachcha|doosra bachcha|chhota|chhoti|second (?=is|in|class|grade))\b|दूसर[ाेी] बच्च|छोट[ाीे] (?:बच्च|बेट|वाल)|दूसरी वाली|दूसरे वाल/u,
+  /\b(?:third (?:child|kid|one)|third (?=is|in|class|grade)|teesra bachcha)\b|तीसर[ाेी] बच्च|तीसरे वाल|तीसरी वाली/u,
+  /\b(?:fourth (?:child|kid|one)|fourth (?=is|in|class|grade)|chautha bachcha)\b|चौथ[ाेी] बच्च|चौथे वाल|चौथी वाली/u
+ ];const i=slots.findIndex(re=>re.test(q));return i<0?null:i
+}
 const both=/\b(?:two children|two kids|both children|both kids|do bachche|do bachchon|do bacche|dono bachche)\b|दो बच्च|दोनों बच्च|एक बेटा.*एक बेटी/u
+const childCount=q=>/\b(?:four children|four kids|4 children|4 kids|char bachche)\b|चार बच्च/u.test(q)?4:/\b(?:three children|three kids|3 children|3 kids|teen bachche)\b|तीन बच्च/u.test(q)?3:both.test(q)?2:0
+const uncertain=/\b(?:not sure|unsure|haven t decided|not decided|maybe class|might be class|could be class|don t know (?:yet|which class|which year|the class))\b|पक्का नहीं|तय नहीं|शायद कक्षा|class decide nahi/u
+// A new versioned state is a bounded projection of previous turns. Do not
+// replay an overlapping rolling transcript on top of it: that can reassign an
+// old class to the wrong child after the transcript drops its early turns.
+const childSlot=c=>({grade:validGrade(c?.grade),academicYear:validYear(c?.academicYear)})
+
 
 export function deriveConversationState(history=[],language='hi',prior={}){
  const turns=history.filter(t=>t&&['user','model'].includes(t.role)&&typeof t.text==='string')
  const users=turns.filter(t=>t.role==='user')
  const last=norm(users.at(-1)?.text)
  prior=prior&&typeof prior==='object'&&!Array.isArray(prior)?prior:{}
- const state={grade:validGrade(prior.grade),academicYear:validYear(prior.academicYear),intent:['admission','visit','counsellor','information'].includes(prior.intent)?prior.intent:null,topic:validTopic(prior.topic),language:['hi','hinglish','en'].includes(language)?language:'hi',
+ const state={version:2,grade:validGrade(prior.grade),academicYear:validYear(prior.academicYear),intent:['admission','visit','counsellor','information'].includes(prior.intent)?prior.intent:null,topic:validTopic(prior.topic),language:['hi','hinglish','en'].includes(language)?language:'hi',
   children:[{grade:null,academicYear:null}],activeChild:0,corrected:[],known:{},answeredTopics:[],pending:null,informationOnly:prior.informationOnly===true,consent:{externalAI:false,storage:false},handoff:'none'}
  // Replay only bounded, non-personal class/session slots; no names or transcripts in the returned state.
- const oldChildren=Array.isArray(prior.children)?prior.children.slice(0,2).map(c=>({grade:validGrade(c?.grade),academicYear:validYear(c?.academicYear)})):[]
- if(oldChildren.length===2&&!users.some(t=>both.test(norm(t.text)))){state.children=oldChildren;state.activeChild=prior.activeChild===1?1:0}
- else if(state.grade)state.children[0]={grade:state.grade,academicYear:state.academicYear}
+ const oldChildren=Array.isArray(prior.children)?prior.children.slice(0,4).map(childSlot):[]
+ if(prior.version===2&&oldChildren.length){state.children=oldChildren;state.activeChild=Number.isInteger(prior.activeChild)&&prior.activeChild>=0&&prior.activeChild<oldChildren.length?prior.activeChild:0;Object.assign(state,state.children[state.activeChild])}
+ else if(state.grade||state.academicYear)state.children[0]={grade:state.grade,academicYear:state.academicYear}
  const changeChild=(index)=>{if(index===null)return;while(state.children.length<=index)state.children.push({grade:null,academicYear:null});state.activeChild=index;state.grade=state.children[index].grade;state.academicYear=state.children[index].academicYear}
 
- for(const t of users){
-  const q=norm(t.text)
-  if(both.test(q)&&state.children.length===1){state.children.push({grade:null,academicYear:null});state.activeChild=0}
-  const index=childIndex(q);changeChild(index)
+ const newTurns=prior.version===2&&oldChildren.length?users.slice(-1):users
+ let assignedChildren=[]
+ for(const t of newTurns){
+  const whole=norm(t.text),count=childCount(whole)
+  if(count>state.children.length){while(state.children.length<count)state.children.push({grade:null,academicYear:null});if(count>=2){state.activeChild=0;Object.assign(state,state.children[0]);state.intent=state.intent||'admission'}}
+  // A conjunction between explicit children denotes separate assignments; a
+  // conjunction between topics does not. Each child receives its own class.
+  const parts=whole.split(/\s+(?:and|aur|और|तथा|एवं)\s+/u)
+  const explicit=parts.filter(x=>childIndex(x)!==null)
+  const clauses=explicit.length>=2?explicit:[whole]
+  for(const q of clauses){
+  const selected=prior.pending==='child'&&/^(?:first|second|third|fourth|1|2|3|4|पहला|पहली|दूसरा|दूसरी|तीसरा|तीसरी|चौथा|चौथी)$/.test(q)?({'first':0,'second':1,'third':2,'fourth':3,'1':0,'2':1,'3':2,'4':3,'पहला':0,'पहली':0,'दूसरा':1,'दूसरी':1,'तीसरा':2,'तीसरी':2,'चौथा':3,'चौथी':3})[q]:null
+  const pendingGrade=typeof prior.pending==='string'?/^grade:([0-3])$/.exec(prior.pending):null
+  const shortGrade=/^(?:(?:class|grade|कक्षा|क्लास) )?(?:[1-8]|[1-8](?:st|nd|rd|th)|first|second|third|fourth|fifth|sixth|seventh|eighth|one|two|three|four|five|six|seven|eight|nursery|kg|पहली|दूसरी|तीसरी|चौथी|पाँचवीं|पांचवीं|छठी|सातवीं|आठवीं|नर्सरी|केजी)(?: में| me| mein)?$/u.test(q)
+  const explicitIndex=childIndex(q)
+  const index=selected!==null&&selected<state.children.length?selected:explicitIndex!==null?explicitIndex:pendingGrade&&shortGrade&&Number(pendingGrade[1])<state.children.length?Number(pendingGrade[1]):null;changeChild(index)
+  const previousGrade=state.grade,previousYear=state.academicYear
+  const tentative=uncertain.test(q)
   let grade=null
   let latest=-1
   for(const [re,fn] of patterns){for(const m of q.matchAll(new RegExp(re.source,'gi'))){if(m.index>=latest){grade=fn(m);latest=m.index}}}
@@ -67,15 +95,18 @@ export function deriveConversationState(history=[],language='hi',prior={}){
   if(!grade&&roman)grade=gradeAliases[roman[1].toLowerCase()]||null
   if(!grade){const ordinal=q.match(/\b(?:class|grade|kaksha)\s*(\d{1,2})(?:st|nd|rd|th)\b|\b(\d{1,2})(?:st|nd|rd|th)\s*(?:class|grade)\b/i);if(ordinal)grade=Number(ordinal[1]||ordinal[2])}
   if(!grade&&(state.intent==='admission'||state.intent==='visit')&&/^[1-8]$/.test(q))grade=Number(q)
-  if(!grade)grade=numberedGrade(q,state.intent==='admission'||state.intent==='visit'||index!==null,index)
-  if(grade&&state.grade&&state.grade!=='Class '+grade&&/नहीं|गलत|मतलब|nahi|actually|instead|sorry|i mean/.test(q))state.corrected.push('grade')
+  if(!grade&&selected===null)grade=numberedGrade(q,state.intent==='admission'||state.intent==='visit'||index!==null,index)
+  if(selected!==null)grade=null
+  if(grade&&state.grade&&state.grade!=='Class '+grade&&/नहीं|गलत|मतलब|nahi|actually|instead|sorry|i mean|not class|rather|correction/.test(q)&&!tentative)state.corrected.push('grade')
   if(grade&&grade>=1&&grade<=8)state.grade='Class '+grade
   else if(grade&&grade>8)state.grade=null
   else if(/\bnursery\b|नर्सरी/i.test(q))state.grade='Nursery'
   else if(/\b(?:kg|kindergarten)\b|केजी|किंडरगार्टन/i.test(q))state.grade='KG'
   const ym=yearMatch(q)
-  if(ym){const start=Number(ym[1]);state.academicYear=start+'–'+String(start+1).slice(-2)}
+  if(ym){const start=Number(ym[1]);state.academicYear=start+'–'+String(start+1).slice(-2);if(!tentative&&state.children.length>1&&/\b(?:both|all) (?:children|kids|of them|for)|दोनों (?:बच्च|के लिए|का सत्र)|dono ke liye/u.test(q))for(const child of state.children)child.academicYear=state.academicYear}
+  if(tentative){state.grade=previousGrade;state.academicYear=previousYear}
   state.children[state.activeChild]={grade:state.grade,academicYear:state.academicYear}
+  if(index!==null&&state.grade&&(grade||/nursery|kindergarten|\bkg\b|नर्सरी|केजी/.test(q)))assignedChildren.push(state.activeChild)
   if(/सिर्फ जानकारी|केवल जानकारी|अभी जानकारी|just (?:information|looking)|only (?:information|asking)|sirf (?:jaankari|information)|not ready to apply/.test(q)){state.informationOnly=true;state.intent='information'}
   else if(visit.test(q))state.intent='visit'
   else if(admission.test(q)){state.intent='admission';if(/चाहिए|कराना|karana|want|apply|chahiye/.test(q))state.informationOnly=false}
@@ -87,6 +118,7 @@ export function deriveConversationState(history=[],language='hi',prior={}){
   else if(/\b(?:timing|time|hours)\w*\b|समय|कितने बजे/i.test(q))state.topic='timings'
   else if(/\b(?:eligib|age|seat|date)\w*\b|उम्र|योग्यता|सीट|तारीख/i.test(q))state.topic='admission-details'
   else if(admission.test(q))state.topic='admission'
+  }
  }
  state.known={grade:state.grade,academicYear:state.academicYear}
  state.corrected=[...new Set(state.corrected)]
@@ -105,5 +137,5 @@ export function deriveConversationState(history=[],language='hi',prior={}){
   clarification=null
  }
  const action=visit.test(last)?'visit':/\b(?:counsell?or|call\s+me|callback|talk\s+to\s+someone)\b|काउंसलर|बात\s*करना/i.test(last)?'counsellor':null
- return {state,clarification,action,sessionValid:!!(state.academicYear&&available),sessionPast:past,sessionUnavailable:unavailable,lastMessage:last}
+ return {state,clarification,action,previousRepairs:Math.min(3,Math.max(0,Number.isInteger(prior?.dialogue?.repairAttempts)?prior.dialogue.repairAttempts:0)),assignedChildren:[...new Set(assignedChildren)],sessionValid:!!(state.academicYear&&available),sessionPast:past,sessionUnavailable:unavailable,lastMessage:last}
 }
