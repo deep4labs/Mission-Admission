@@ -17,7 +17,7 @@ import {performanceCounters} from './performance.mjs'
 import {knowledgeAdmin} from './knowledge-admin.mjs'
 import {verifyHindiGemini} from '../../integrations/verify-gemini.mjs'
 const hash=x=>createHash('sha256').update(x).digest()
-const staff=['report','assign','advance','retry','reconcile','due','retention','simulate','schedule-followup','resolve-complaint']
+const staff=['report','assign','advance','retry','reconcile','due','retention','simulate','schedule-followup','resolve-complaint','escalations-assign','escalations-accept','escalations-resolve','escalations-note','escalations-priority','counsellor-availability']
 const jobs=['','intake','chat','due','handoff','book','call','retry','report','optout','reconcile']
 export function build(env=process.env,dependencies={}){
  if(env.APP_ENV==='production')throw Error('Production HTTP disabled until staff authentication is approved')
@@ -107,7 +107,7 @@ export function build(env=process.env,dependencies={}){
  ensure(req.headers['content-type']?.split(';')[0]==='application/json','JSON required',415)
  const job=/^\/api\/wf\/(0[1-9]|10)$/.exec(url)
  const op=job?jobs[Number(job[1])]:url.slice(5)
- ensure(job||op.startsWith('knowledge/')||['chat','intake','update','optout','erase','handoff','book','telemetry',...staff].includes(op),'Unknown route',404)
+ ensure(job||op.startsWith('knowledge/')||['chat','intake','update','optout','erase','handoff','book','request-escalation','telemetry',...staff].includes(op),'Unknown route',404)
  const knowledgeOp=!job&&['knowledge/list','knowledge/history','knowledge/edit','knowledge/approve','knowledge/disable'].includes(op)
  const privileged=!!job||staff.includes(op)||knowledgeOp
  if(store&&!job)ensure(scope,'Refresh to initialise your demo',401)
@@ -120,7 +120,7 @@ export function build(env=process.env,dependencies={}){
  const b=JSON.parse(Buffer.concat(chunks).toString())
  ensure(b&&typeof b==='object'&&!Array.isArray(b))
  const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(x)
- if(!privileged||['intake','call','optout','book','handoff','telemetry'].includes(op))ensure(uuid(b.session_id),'Session required')
+ if(!privileged||['intake','call','optout','book','handoff','request-escalation','telemetry'].includes(op))ensure(uuid(b.session_id),'Session required')
  else delete b.session_id
  const partition=job?'automation':scope
  if(op==='telemetry'){
