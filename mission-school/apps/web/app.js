@@ -301,6 +301,7 @@ async function refresh(){
  const d=await api('report',{})
  if(version!==deskVersion||$('admin').hidden)return
  reportData=d
+ window.missionSchoolAnalyticsData=d
  $('login').hidden=true;$('dashboard').hidden=false
  $('metrics').replaceChildren();$('records').replaceChildren()
  for(const value of [d.leads.length+(d.leads.length===1?' enquiry':' enquiries'),...(['SQLite','PostgreSQL'].includes(d.storage)?[d.crmRows+(d.crmRows===1?' CRM row':' CRM rows')]:[]),d.visits+(d.visits===1?' visit':' visits'),d.conversion+'% enrolled',d.errors.filter(e=>!e.reason.endsWith('deletion pending')).length+' pending sync',d.errors.filter(e=>e.reason.endsWith('deletion pending')).length+' pending deletions']){
