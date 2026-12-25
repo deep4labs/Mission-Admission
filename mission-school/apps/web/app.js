@@ -230,7 +230,7 @@ function listen(probe=false){
   const text=parts.map(part=>part?.transcript||'').join(' ').trim()
   recognition=null;if(micTimeout)window.clearTimeout?.(micTimeout);r.stop();$('liveSpeech').textContent=''
   const now=clock(),normalized=text.toLocaleLowerCase('hi-IN').replace(/[\\s।,.!?]+/g,'')
-  if(!text||parts.some(part=>typeof part?.confidence==='number'&&part.confidence>0&&part.confidence<.42)){retryVoice();$('notice').textContent='आवाज़ स्पष्ट नहीं मिली। कृपया धीरे बोलें, पास आएँ या सवाल टाइप करें।';return}
+  if(!text||parts.some(part=>typeof part?.confidence==='number'&&part.confidence>0&&part.confidence<.42)){retryVoice();$('notice').textContent='आवाज़ साफ़ नहीं मिली। कृपया धीरे बोलें, पास आएँ या सवाल टाइप करें।';return}
   if(normalized&&normalized===lastFinalTranscript&&now-lastFinalAt<2200){$('voiceProbeStatus').textContent='Duplicate transcription ignored (same utterance within 2.2s).';setVoice('ready');return}
   lastFinalTranscript=normalized;lastFinalAt=now
   voiceFailures=0;measureVoice('Speech recognition',probeStart);if(probeOnly){$('voiceProbeStatus').textContent='Recognized: '+text+' (manual pronunciation/noise check needed)';setVoice('ready');probeOnly=false;return} task(()=>send(text,'voice'))()
