@@ -123,10 +123,24 @@ $('mic').onclick=task(()=>{
  if(busy)return
  $('stop').click()
  const r=recognition=new R();r.lang=$('language').value==='en'?'en-IN':'hi-IN'
- r.onresult=e=>recognition===r&&task(()=>send(e.results[0][0].transcript,'voice'))()
+ r.continuous=false;r.interimResults=false;r.maxAlternatives=3
+ // Consume one final utterance only. Stop the microphone before replying so
+ // Aarohi's own synthesized speech cannot become the next guardian question.
+ const retryVoice=()=>{$('notice').textContent=$('language').value==='en'?'I could not hear that clearly. Speak again or type your question.':$('language').value==='hinglish'?'Awaaz saaf nahi mili. Dobara boliye ya sawal type kijiye.':'आवाज़ साफ़ नहीं मिली। दोबारा बोलिए या सवाल टाइप कीजिए।';setVoice('ready')}
+ r.onresult=e=>{
+  if(recognition!==r)return
+  const final=Array.from(e.results).filter(result=>result.isFinal===true)
+  if(!final.length)return
+  const parts=final.map(result=>result[0])
+  const text=parts.map(part=>part?.transcript||'').join(' ').trim()
+  recognition=null;r.stop()
+  if(!text||parts.every(part=>typeof part?.confidence==='number'&&part.confidence>0&&part.confidence<.25)){retryVoice();return}
+  task(()=>send(text,'voice'))()
+ }
+ r.onnomatch=()=>{if(recognition!==r)return;recognition=null;r.stop();retryVoice()}
  r.onstart=()=>recognition===r&&setVoice('listening')
  r.onend=()=>{if(recognition!==r)return;recognition=null;if(voiceState==='listening')setVoice('ready')}
- r.onerror=()=>{if(recognition!==r)return;$('notice').textContent='Please retry or type your question.';setVoice('ready')}
+ r.onerror=()=>{if(recognition!==r)return;recognition=null;retryVoice()}
  r.start()
 })
 $('clear').onclick=()=>{chatVersion++;turns=[];conversationState={};$('memory').checked=false;render();$('stop').click()}
