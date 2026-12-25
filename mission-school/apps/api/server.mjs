@@ -123,6 +123,11 @@ export function build(env=process.env,dependencies={}){
  if(!privileged||['intake','call','optout','book','handoff','telemetry'].includes(op))ensure(uuid(b.session_id),'Session required')
  else delete b.session_id
  const partition=job?'automation':scope
+ if(op==='telemetry'){
+  ensure(['voice_recognition_failure','guardian_marked_misunderstood','human_escalation_request'].includes(b.signal),'Unknown analytics signal',400)
+  metrics.recordSignal(scope,hash(b.session_id).toString('hex'),b.signal)
+  return out({recorded:true})
+ }
  if(knowledgeOp){
   if(op==='knowledge/list')return out({entries:await knowledge.list(),mode:'synthetic',durable:!!pg})
   if(op==='knowledge/history')return out({history:await knowledge.history(b.id)})
