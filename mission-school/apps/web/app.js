@@ -148,11 +148,25 @@ function stopListening(){
  r?.abort()
  $('liveSpeech').textContent=''
 }
+function voiceOutputNotice(kind){
+ const en=$('language').value==='en'
+ const messages={
+ muted:en?'Voice is muted. Turn voice on, then repeat the reply.':'आवाज़ बंद है। आवाज़ चालू करें, फिर जवाब सुनें।',
+ enabled:en?'Voice is on. Tap Repeat reply to hear the last answer.':'आवाज़ चालू है। पिछला जवाब सुनने के लिए जवाब फिर सुनें दबाएं।',
+ unsupported:en?'Speech playback is unavailable in this browser. Open the page in Chrome and check the device text-to-speech settings. The written reply is available.':'इस ब्राउज़र में आवाज़ नहीं चल पा रही है। Chrome में खोलें और फोन की Text-to-speech settings जांचें। लिखित जवाब उपलब्ध है।',
+ failed:en?'Speech playback failed. Tap Repeat reply to try again, or use the text reply.':'आवाज़ चल नहीं पाई। जवाब फिर सुनें दबाएं या लिखित जवाब पढ़ें।'}
+ $('notice').textContent=messages[kind]
+}
 function speak(text){
- if(muted||!text||!('speechSynthesis'in window)||!globalThis.SpeechSynthesisUtterance){$('notice').textContent='Voice output unavailable. Please use the text reply.';return}
+ if(!text)return
+ if(muted){voiceOutputNotice('muted');return}
+ const engine=speech(),Utterance=window.SpeechSynthesisUtterance||globalThis.SpeechSynthesisUtterance
+ if(!engine||typeof engine.speak!=='function'||typeof Utterance!=='function'){voiceOutputNotice('unsupported');setVoice('ready');return}
  stopListening()
- const version=++voiceVersion,engine=speech()
- engine.cancel()
+ const version=++voiceVersion
+ engine.cancel?.()
+ engine.resume?.()
+ $('notice').textContent=''
  const spoken=spokenText(text,$('language').value),chunks=voiceSentences(spoken)
  const voices=engine.getVoices?.()||[]
  const femaleHints=voices.filter(v=>/female|swara|lekha|heera|aditi|veena/i.test(v.name))
@@ -160,7 +174,7 @@ function speak(text){
  const queuedAt=clock()
  setVoice('speaking')
  chunks.forEach((chunk,index)=>{
-  const u=new SpeechSynthesisUtterance(chunk)
+  const u=new Utterance(chunk)
   u.lang=voiceLocaleFor(chunk,$('language').value)
   u.rate=Number($('speechRate').value)||.95
   u.pitch=1.02
@@ -170,7 +184,7 @@ function speak(text){
   u.voice=choices.find(v=>/female|swara|lekha|heera|aditi|veena/i.test(v.name))||choices.find(v=>/india|indian/i.test(v.name))||choices[0]||null
   u.onstart=()=>{if(version===voiceVersion&&!started){started=true;measureVoice('Speech start',queuedAt);measureVoice('Reply to speech',replyStart);replyStart=0}}
   u.onend=()=>{if(version===voiceVersion&&index===chunks.length-1){setVoice('ready');if($('continuousConsent').checked&&!muted&&!busy){setTimeout(()=>{if($('continuousConsent').checked&&!busy)listen(false)},450)}}}
-  u.onerror=()=>{if(version===voiceVersion){setVoice('ready');$('notice').textContent='Speech playback failed; the written reply is still available.'}}
+  u.onerror=e=>{if(version===voiceVersion){setVoice('ready');voiceOutputNotice(e?.error==='synthesis-unavailable'||e?.error==='language-unavailable'?'unsupported':'failed')}}
   engine.speak(u)
  })
 }
@@ -204,7 +218,7 @@ $('chat').onsubmit=task(()=>send($('question').value))
 for(const button of $('chips').children)button.onclick=task(()=>send(button.dataset.question||button.textContent))
 $('chatAction').onclick=()=>{if(pendingAction)booking(pendingAction)}
 $('stop').onclick=()=>{voiceVersion++;stopListening();speech()?.cancel();setVoice('ready')}
-$('mute').onclick=()=>{muted=!muted;$('mute').setAttribute('aria-pressed',String(muted));$('mute').textContent=muted?'आवाज़ चालू करें':'आवाज़ बंद करें';if(muted)$('stop').click()}
+$('mute').onclick=()=>{muted=!muted;$('mute').setAttribute('aria-pressed',String(muted));$('mute').textContent=muted?'आवाज़ चालू करें':'आवाज़ बंद करें';if(muted)$('stop').click();voiceOutputNotice(muted?'muted':'enabled')}
 $('repeat').onclick=()=>{if(lastSpoken&&!busy)speak(lastSpoken)}
 $('voiceConsent').onchange=()=>{if(!$('voiceConsent').checked){$('continuousConsent').checked=false;$('stop').click()}voiceDiagnostics()};
 $('continuousConsent').onchange=()=>{if($('continuousConsent').checked&&!$('voiceConsent').checked){$('continuousConsent').checked=false;$('notice').textContent='पहले माइक की अनुमति दें।';return}if(!$('continuousConsent').checked)$('stop').click();voiceDiagnostics()};

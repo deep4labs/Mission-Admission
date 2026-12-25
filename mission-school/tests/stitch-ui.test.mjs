@@ -39,7 +39,13 @@ test('Stitch screens retain reception, booking, staff navigation and explicit AI
  assert.equal(requests.filter(x=>x.url.endsWith('/chat')).length,beforeVoice+1)
  assert.equal(stops,1);assert.equal(spoken.length,1);assert.equal(spoken[0].lang,'hi-IN')
  dom.get('speechRate').value='0.8';dom.get('repeat').click();assert.equal(spoken.at(-1).rate,0.8)
- const spokenCount=spoken.length;dom.get('mute').click();dom.get('repeat').click();assert.equal(spoken.length,spokenCount);dom.get('mute').click()
+ const spokenCount=spoken.length;dom.get('mute').click();dom.get('repeat').click();assert.equal(spoken.length,spokenCount)
+ assert.match(dom.get('notice').textContent,/आवाज़ बंद है/);assert.doesNotMatch(dom.get('notice').textContent,/unavailable/)
+ dom.get('mute').click();assert.match(dom.get('notice').textContent,/आवाज़ चालू है/)
+ const oldEngine=ctx.window.speechSynthesis;const oldGlobal=ctx.speechSynthesis
+ ctx.window.speechSynthesis=undefined;ctx.speechSynthesis=undefined;dom.get('repeat').click()
+ assert.match(dom.get('notice').textContent,/Chrome/);assert.equal(spoken.length,spokenCount)
+ ctx.window.speechSynthesis=oldEngine;ctx.speechSynthesis=oldGlobal
 
  await dom.get('mic').click()
  activeSpeech.onresult({results:[result('अमृत खाओ',true,.10)]})
@@ -85,3 +91,5 @@ test('Stitch portrait is served under the existing same-origin policy',async t=>
  assert.equal(createHash('sha256').update(new Uint8Array(await image.arrayBuffer())).digest('hex'),
   'e6d7b1d69a13140e16e46002c6b890b3d4030c34965dafe668665fb3421dd259')
 })
+
+test('Mobile voice controls use two columns and a full-width microphone button',()=>{const css=fs.readFileSync('apps/web/style.css','utf8');assert.match(css,/\.voice-actions\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);assert.match(css,/\.voice-actions #mic\{grid-column:1\/-1/);assert.match(css,/\.voice-actions button\{width:100%;min-width:0;max-width:100%/)})
