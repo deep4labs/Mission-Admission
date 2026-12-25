@@ -58,7 +58,7 @@ export function receptionTurn(history,lang,prior={}){
  if(humanReply&&humanReply.kind==='greeting')return say('social',humanReply.reply)
  if(humanReply&&humanReply.kind==='social'&&identity.test(q))return say('social',t('मैं आरोही हूँ। मैं स्कूल की AI रिसेप्शनिस्ट हूँ।','Main Aarohi hoon, school ki AI receptionist.','I’m Aarohi, the school’s AI receptionist.'))
  if(humanReply&&humanReply.kind==='handoff'){
-  const kind=/\b(?:real person|human|real human)\b/u.test(q)?'human':/\bcounsellor\b/u.test(q)?'counsellor':'support'
+  const kind=/\b(?:real person|human|real human)\b|इंसान से|व्यक्ति से/u.test(q)?'human':/\bcounsellor\b|काउंसलर|काउन्सलर/u.test(q)?'counsellor':'support'
   return say(kind,humanReply.reply,[], 'counsellor')
  }
  if(humanReply&&['complaint','empathy','objection','hesitation','social','greeting','clarify'].includes(humanReply.kind))
