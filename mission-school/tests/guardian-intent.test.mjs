@@ -58,3 +58,6 @@ test('HTTP latest intent replies use no AI consent and no false handoff',async t
 test('guardian says they are fine, keep ordinary conversation',()=>assert.match(route("I'm fine!",'en').reply,/Glad to hear/))
 test('two school questions separated by punctuation are both answered',()=>{const a=route('Hello! Fees? School visit?','en',['Class 5 admission']);assert.match(a.reply,/fees/);assert.match(a.reply,/visit slot/);assert.equal(a.action,'visit')})
 test('an out-of-range class does not silently inherit a prior class',()=>assert.match(route('class 9 admission','en',['Class 5 admission']).reply,/not included/))
+test('direct amount follow-up is concise, not a repeated fee overview',()=>{const x=route('और कितनी?','hi',['कक्षा 5 में दाखिला','फीस?']);assert.match(x.reply,/सही फीस की रकम/);assert.doesNotMatch(x.reply,/रजिस्ट्रेशन/);assert.equal(x.immediate,true)})
+test('yes to fee checklist delivers actual checklist',()=>{const h=[...turns('कक्षा 5 में दाखिला','Fees?'),{role:'model',text:'क्या आपको फीस की चेकलिस्ट चाहिए?'},{role:'user',text:'हाँ!'}];const x=guardianTurn(h,'hi',deriveConversationState(h,'hi'));assert.match(x.reply,/मासिक ट्यूशन/);assert.equal(x.kind,'fees')})
+test('thanks does not repeat the generic opening',()=>assert.equal(route('Thank you','en',['Class 5 admission']).reply,'You’re welcome!'))
