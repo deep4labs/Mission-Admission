@@ -26,6 +26,8 @@ test('Stitch screens retain reception, booking, staff navigation and explicit AI
  ctx.SpeechSynthesisUtterance=class {constructor(text){this.text=text}}
  ctx.speechSynthesis={speak(u){u.onend?.()},cancel(){}}
  const beforeVoice=requests.filter(x=>x.url.endsWith('/chat')).length
+ await dom.get('mic').click();assert.match(dom.get('notice').textContent,/सहमति/);assert.equal(activeSpeech,undefined)
+ dom.get('voiceConsent').checked=true
  await dom.get('mic').click()
  const speech=activeSpeech
  const result=(text,final,confidence=.9)=>Object.assign([{transcript:text,confidence}],{isFinal:final})
@@ -44,7 +46,7 @@ test('Stitch screens retain reception, booking, staff navigation and explicit AI
 
  dom.get('ai').checked=true;await dom.get('home').click();await new Promise(r=>setImmediate(r));assert.equal(dom.get('ai').checked,true)
  mode='visit';dom.get('question').value='School visit';await dom.get('chat').onsubmit({preventDefault(){}})
- assert.equal(dom.get('booking').hidden,false);assert.equal(dom.get('intent').value,'visit');assert.equal(dom.get('times').hidden,false)
+ assert.equal(dom.get('reception').hidden,false);assert.equal(dom.get('chatAction').hidden,false);await dom.get('chatAction').click();assert.equal(dom.get('booking').hidden,false);assert.equal(dom.get('intent').value,'visit');assert.equal(dom.get('times').hidden,false)
  await dom.get('toVisit').click()
  assert.equal(dom.get('familyStep').hidden,true)
  assert.equal(dom.get('visitStep').hidden,false)

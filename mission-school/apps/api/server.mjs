@@ -5,10 +5,9 @@ import {readFileSync,writeFileSync,renameSync,existsSync} from 'node:fs'
 import {randomBytes,createHash,timingSafeEqual} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
 import {initial,slots,report,ensure,stages,families} from './flow.mjs'
-import {grades,sessions,languages,counsel} from '../../packages/school-knowledge/demo.mjs'
-import {deriveConversationState} from '../../packages/school-knowledge/conversation-state.mjs'
-import {guardianTurn} from '../../packages/school-knowledge/guardian-intent.mjs'
-import {dialoguePolicy,avoidRepeatedQuestions} from '../../packages/school-knowledge/dialogue-policy.mjs'
+import {grades,sessions,languages} from '../../packages/school-knowledge/demo.mjs'
+import {receptionTurn} from '../../packages/school-knowledge/reception.mjs'
+import {selectSyntheticTone} from '../../packages/ai-counsellor/synthetic-preview.mjs'
 import {generate} from '../../packages/ai-counsellor/gemini.mjs'
 import {google} from '../../integrations/google.mjs'
 import {verifySyntheticLead} from '../../integrations/verify-render-google.mjs'
@@ -126,27 +125,13 @@ export function build(env=process.env,dependencies={}){
  if(op==='chat'){
  ensure(languages.includes(b.language)&&Array.isArray(b.history)&&b.history.length<=20&&b.history.at(-1)?.role==='user')
  ensure(b.history.every(t=>['user','model'].includes(t?.role)&&typeof t.text==='string'&&t.text.trim()&&t.text.length<=800&&!/@|(?:\d[ .-]*){7}/.test(t.text)),'Use demo questions only')
- const derived=deriveConversationState(b.history,b.language,b.state||{})
- const answer=counsel(b.history,b.language)
- const turn=dialoguePolicy(b.history,b.language,derived,guardianTurn(b.history,b.language,derived))
- const finish=reply=>avoidRepeatedQuestions(b.history,reply,b.language,derived.state)
- const context={...answer,...derived,grade:derived.state.grade||answer.grade,session:derived.sessionValid?derived.state.academicYear:undefined,action:turn.action||null,handoff:!!turn.action}
- if(turn.immediate)return out({...context,reply:finish(turn.reply),engine:'Aarohi',intent:turn.kind})
- if(derived.clarification==='past-session'||derived.clarification==='unavailable-session'){
-  const reply=b.language==='en'?(derived.sessionPast?derived.state.academicYear+' is a past admission session. Did you mean 2027–28 or 2028–29?':'That admission session is not available in this demo. Would you like 2027–28 or 2028–29?'):b.language==='hinglish'?(derived.sessionPast?derived.state.academicYear+' past session hai. Aap 2027–28 ya 2028–29 ke liye pooch rahe hain?':'Ye session demo mein available nahi hai. 2027–28 ya 2028–29?'):(derived.sessionPast?derived.state.academicYear+' बीता हुआ सत्र है। क्या आप 2027–28 या 2028–29 के लिए पूछ रहे हैं?':'यह सत्र डेमो में उपलब्ध नहीं है। क्या आप 2027–28 या 2028–29 के लिए पूछ रहे हैं?')
-  return out({...context,reply:finish(reply),engine:'Aarohi',clarification:derived.clarification})
- }
- if(derived.clarification==='grade'){
-  const reply=b.language==='en'?'Of course. Which class is the admission for?':b.language==='hinglish'?'Bilkul. Admission kis class ke liye chahiye?':'बिल्कुल। किस कक्षा में दाखिले के लिए जानकारी चाहिए?'
-  return out({...context,reply:finish(reply),engine:'Aarohi'})
- }
- if(env.GEMINI_API_KEY&&env.GEMINI_MODEL&&b.allowAI===true){
- try{
- const reply=await generate({...b,state:derived.state,topic:turn.kind==='clarify'?null:turn.kind,latestIntent:turn.kind,sessionPast:derived.sessionPast,sessionUnavailable:derived.sessionUnavailable},b.history.map(({role,text})=>({role,parts:[{text}]})))
- if(reply)return out({...context,reply:finish(reply.replace(/\[(?:Latest confirmed class|Admission intent):[^\]]*\]\s*/gi,'').trim()),engine:'Gemini'})
- }catch{}
- }
- return out({...context,reply:finish(turn.reply),engine:'Aarohi',intent:turn.kind})
+ const turn=receptionTurn(b.history,b.language,b.state||{})
+ // Consent is independent of intake/storage consent. Only the fixed adult demo
+ // FAQ question can be sent externally, and only with two explicit booleans.
+ turn.state.consent.externalAI=b.allowAI===true&&b.syntheticAdult===true
+ const model=await selectSyntheticTone(env,b,turn,dependencies.aiFetch||fetch)
+ return out({state:turn.state,grade:turn.state.grade||'',session:turn.sessionValid?turn.state.academicYear:undefined,action:turn.action||null,handoff:!!turn.action,
+  reply:model?.reply||turn.reply,engine:model?.engine||'Aarohi',intent:turn.kind,knowledge:turn.knowledge})
  }
  ensure(uuid(b.request_id),'Request ID required')
  const owner=b.session_id||'staff',digest=hash(JSON.stringify([op,b])).toString('hex')

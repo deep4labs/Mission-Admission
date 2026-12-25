@@ -6,7 +6,7 @@ export const normalizeGuardian = text => String(text||'').normalize('NFKC').toLo
 const tr=(language,hi,hinglish,en)=>language==='en'?en:language==='hinglish'?hinglish:hi
 const regex={
  greeting:/\b(?:hi+|hii+|hello+|hey+|good\s+(?:morning|afternoon|evening)|namaste|namaskar|namaskaar)\b|नमस्[त्]*ते|नमस्कार|सुप्रभात|शुभ\s*(?:प्रभात|संध्या)|हेलो|हैलो|हाय/iu,
- identity:/\b(?:what(?:s| is| s)? (?:your|ur) name|who (?:are|r) you|your name|aap(?:ka| ka) naam|tumhara naam|naam kya|kon ho|kaun ho|who am i talking to)\b|(?:आपका|आप का|तुम्हारा|तेरा)\s*नाम|नाम\s*क्या|आप\s*(?:कौन|कोन)\s*(?:हैं|हो)|कौन\s*बोल/iu,
+ identity:/\b(?:what(?:s| is| s)? (?:your|ur) name|who (?:are|r) you|your name|aap(?:ka| ka) naam|tumhara naam|naam kya|kon ho|kaun ho|who am i talking to)\b|(?:आपका|आप का|तुम्हारा|तेरा)\s*नाम|नाम\s*क्या|आप\s*(?:कौन|कोन)\s*(?:हैं|हो)|कौन\s*बोल|(?:तुम|आप)\s*(?:कौन|कोन)\s*(?:हो|हैं|है)/iu,
  wellbeing:/\b(?:how (?:are|r) (?:you|u)|how are you doing|how r u|how s it going|kaise (?:ho|hain|hai)|kaisi (?:ho|hain|hai)|kya haal|sab theek)\b|(?:आप|तुम)\s*(?:कैसे|कैसी)\s*(?:हैं|हो|है)|(?:कैसे|कैसी)\s*(?:हैं|हो)|क्या\s*हाल/iu,
  thanks:/\b(?:thank(?:s| you| u)|thx|shukriya|dhanyavaad|dhanyavad)\b|धन्यवाद|शुक्रिया|आभार/iu,
  wellbeingReply:/^(?:i(?: m| am) (?:fine|good|well|great)|fine|doing well|main theek hoon|main thik hu|मैं ठीक हूँ|मैं ठीक हूं|बढ़िया)$/iu,

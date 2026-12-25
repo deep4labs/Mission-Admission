@@ -1,8 +1,12 @@
 const $=id=>document.getElementById(id),uuid=()=>crypto.randomUUID()
 let sid=sessionStorage.sid||uuid(),id=sessionStorage.lead,access='',options,conversationState={}
 sessionStorage.sid=sid
-let turns=JSON.parse(localStorage.agyanChat||'[]')
-$('memory').checked=!!localStorage.agyanChat
+// Optional memory stays in the current tab. Remove legacy cross-session history.
+localStorage.removeItem('agyanChat')
+let turns=[]
+try{const stored=JSON.parse(sessionStorage.agyanChat||'[]');if(Array.isArray(stored))turns=stored.slice(-20)}catch{}
+$('memory').checked=!!sessionStorage.agyanChat
+
 async function api(op,data){
  const response=await fetch('/api/'+op,data?{method:'POST',headers:{'Content-Type':'application/json',...(access?{Authorization:'Bearer '+access}:{})},body:JSON.stringify({session_id:sid,request_id:uuid(),...data})}:{})
  const result=await response.json()
@@ -35,16 +39,16 @@ async function times(){options=await api('options');$('ai').checked=!!options.ai
  }}
 function render(){
  turns=turns.slice(-20)
- if($('memory').checked)localStorage.agyanChat=JSON.stringify(turns)
- else localStorage.removeItem('agyanChat')
+ if($('memory').checked)sessionStorage.agyanChat=JSON.stringify(turns)
+ else delete sessionStorage.agyanChat
  $('log').replaceChildren()
- for(const t of turns.length?turns:[{text:'नमस्ते! मैं आरोही हूँ। किस कक्षा में दाखिला चाहते हैं?',role:'model'}]){
+ for(const t of turns.length?turns:[{text:'नमस्ते! मैं आरोही हूँ, स्कूल की AI रिसेप्शनिस्ट। बताइए, मैं आपकी क्या मदद कर सकती हूँ?',role:'model'}]){
  const p=document.createElement('p');p.className=t.role;p.textContent=(t.engine?t.engine+' · ':'')+t.text;$('log').append(p)
  }
  $('log').scrollTop=$('log').scrollHeight
  $('optout').disabled=$('erase').disabled=!id
 }
-$('ai').checked=false
+$('ai').checked=false; $('syntheticAdult').checked=false; $('voiceConsent').checked=false
 let voiceState='ready'
 function setVoice(state){
  voiceState=state
@@ -87,63 +91,91 @@ $('toConsent').onclick=task(()=>{
  if($('intent').value==='visit'&&!$('slot').value)throw Error('No free visits. Choose another next step.')
  step(2)
 })
-let busy=false,recognition,voiceVersion=0,chatVersion=0
+let busy=false,recognition,voiceVersion=0,chatVersion=0,muted=false,lastSpoken='',pendingAction=null,voiceFailures=0,micTimeout
+const speech=()=>window.speechSynthesis||globalThis.speechSynthesis
+function stopListening(){
+ const r=recognition;recognition=null
+ if(micTimeout)window.clearTimeout?.(micTimeout)
+ r?.abort()
+ $('liveSpeech').textContent=''
+}
+function speak(text){
+ if(muted||!text||!('speechSynthesis'in window)||!globalThis.SpeechSynthesisUtterance)return
+ stopListening()
+ const version=++voiceVersion,engine=speech()
+ engine.cancel()
+ const u=new SpeechSynthesisUtterance(text)
+ u.lang=$('language').value==='en'?'en-IN':'hi-IN'
+ u.rate=Number($('speechRate').value)||.95
+ const voices=engine.getVoices?.()||[]
+ const language=u.lang.toLowerCase()
+ const choices=voices.filter(v=>v.lang?.toLowerCase()===language)
+ // Browser voices often do not disclose gender. Prefer a known Indian female
+ // voice when available, otherwise a matching locale and browser default.
+ u.voice=choices.find(v=>/female|swara|lekha|heera|rishi female|aditi|veena/i.test(v.name))||choices[0]||null
+ u.onend=u.onerror=()=>{if(version===voiceVersion)setVoice('ready')}
+ setVoice('speaking');engine.speak(u)
+}
 async function send(text,mode='text'){
  if(busy||!text.trim())return
  busy=true
+ stopListening();speech()?.cancel()
  setVoice('thinking')
  try{
  const before=sid,version=voiceVersion,chat=chatVersion
  const history=[...turns,{role:'user',text}].slice(-20)
- const d=await api('chat',{history,state:conversationState,language:$('language').value,mode,allowAI:$('ai').checked})
+ const d=await api('chat',{history,state:conversationState,language:$('language').value,mode,allowAI:$('ai').checked,syntheticAdult:$('syntheticAdult').checked})
  if(before!==sid||chat!==chatVersion)return
- conversationState=d.state||conversationState;turns=[...history,{role:'model',text:d.reply,engine:d.engine}];render()
+ conversationState=d.state||conversationState;turns=[...history,{role:'model',text:d.reply,engine:d.engine,topic:d.state?.topic}];render()
  if(options.grades.includes(d.grade))$('grade').value=d.grade
  if(d.session)$('session').value=d.session
- if((d.action==='visit'||d.handoff)&&!$('reception').hidden){
-  booking(d.action==='visit'||/visit|tour|विज़िट|स्कूल आना/i.test(text)?'visit':'counsellor')
- }
+ pendingAction=d.action==='visit'?'visit':d.action==='counsellor'||d.handoff?'counsellor':null
+ $('chatAction').hidden=!pendingAction
+ $('chatAction').textContent=pendingAction==='visit'?'डेमो विज़िट फॉर्म खोलें':'डेमो काउंसलर फॉर्म खोलें'
  $('question').value=''
- if(mode==='voice'&&version===voiceVersion&&'speechSynthesis'in window){
- const u=new SpeechSynthesisUtterance(d.reply);u.lang=$('language').value==='en'?'en-IN':'hi-IN';u.rate=.95;u.onend=u.onerror=()=>{if(version===voiceVersion)setVoice('ready')};setVoice('speaking');speechSynthesis.speak(u)}
- }finally{busy=false;if(voiceState!=='speaking')setVoice('ready')}
+ lastSpoken=d.reply
+ if(mode==='voice'&&version===voiceVersion)speak(d.reply)
+
+ }catch(err){$('notice').textContent=$('language').value==='en'?'Chat could not connect. Please try again or type later.':'बातचीत जुड़ नहीं पाई। फिर कोशिश करें या टाइप करें।'}finally{busy=false;if(voiceState!=='speaking')setVoice('ready')}
 }
 $('memory').onchange=render
 $('chat').onsubmit=task(()=>send($('question').value))
 for(const button of $('chips').children)button.onclick=task(()=>send(button.dataset.question||button.textContent))
-$('stop').onclick=()=>{
- voiceVersion++
- const active=recognition
- recognition=null
- active?.abort()
- window.speechSynthesis?.cancel();setVoice('ready')}
+$('chatAction').onclick=()=>{if(pendingAction)booking(pendingAction)}
+$('stop').onclick=()=>{voiceVersion++;stopListening();speech()?.cancel();setVoice('ready')}
+$('mute').onclick=()=>{muted=!muted;$('mute').setAttribute('aria-pressed',String(muted));$('mute').textContent=muted?'आवाज़ चालू करें':'आवाज़ बंद करें';if(muted)$('stop').click()}
+$('repeat').onclick=()=>{if(lastSpoken&&!busy)speak(lastSpoken)}
+$('voiceConsent').onchange=()=>{if(!$('voiceConsent').checked)$('stop').click()}
+
 $('mic').onclick=task(()=>{
  const R=window.SpeechRecognition||window.webkitSpeechRecognition
- if(!R)throw Error('Voice unavailable. Please type.')
+ if(!R)throw Error('इस ब्राउज़र में माइक पहचान उपलब्ध नहीं है। कृपया टाइप करें।')
+ if(!$('voiceConsent').checked)throw Error('माइक चालू करने से पहले आवाज़ की सहमति चुनें।')
  if(busy)return
  $('stop').click()
  const r=recognition=new R();r.lang=$('language').value==='en'?'en-IN':'hi-IN'
- r.continuous=false;r.interimResults=false;r.maxAlternatives=3
+ r.continuous=false;r.interimResults=true;r.maxAlternatives=3
  // Consume one final utterance only. Stop the microphone before replying so
  // Aarohi's own synthesized speech cannot become the next guardian question.
- const retryVoice=()=>{$('notice').textContent=$('language').value==='en'?'I could not hear that clearly. Speak again or type your question.':$('language').value==='hinglish'?'Awaaz saaf nahi mili. Dobara boliye ya sawal type kijiye.':'आवाज़ साफ़ नहीं मिली। दोबारा बोलिए या सवाल टाइप कीजिए।';setVoice('ready')}
+ const retryVoice=()=>{voiceFailures++;$('liveSpeech').textContent='';$('notice').textContent=voiceFailures>=2?($('language').value==='en'?'Try typing or choose the demo counsellor option.':'कृपया सवाल टाइप करें या डेमो काउंसलर विकल्प चुनें।'):$('language').value==='en'?'I could not hear that clearly. Speak again or type your question.':$('language').value==='hinglish'?'Awaaz saaf nahi mili. Dobara boliye ya sawal type kijiye.':'आवाज़ साफ़ नहीं मिली। दोबारा बोलिए या सवाल टाइप कीजिए।';setVoice('ready')}
  r.onresult=e=>{
   if(recognition!==r)return
   const final=Array.from(e.results).filter(result=>result.isFinal===true)
+  $('liveSpeech').textContent=Array.from(e.results).map(result=>result[0]?.transcript||'').join(' ').trim()
   if(!final.length)return
   const parts=final.map(result=>result[0])
   const text=parts.map(part=>part?.transcript||'').join(' ').trim()
-  recognition=null;r.stop()
+  recognition=null;if(micTimeout)window.clearTimeout?.(micTimeout);r.stop();$('liveSpeech').textContent=''
   if(!text||parts.every(part=>typeof part?.confidence==='number'&&part.confidence>0&&part.confidence<.25)){retryVoice();return}
-  task(()=>send(text,'voice'))()
+  voiceFailures=0; task(()=>send(text,'voice'))()
  }
  r.onnomatch=()=>{if(recognition!==r)return;recognition=null;r.stop();retryVoice()}
- r.onstart=()=>recognition===r&&setVoice('listening')
- r.onend=()=>{if(recognition!==r)return;recognition=null;if(voiceState==='listening')setVoice('ready')}
- r.onerror=()=>{if(recognition!==r)return;recognition=null;retryVoice()}
+ r.onstart=()=>{if(recognition===r){setVoice('listening');micTimeout=window.setTimeout?.(()=>{if(recognition===r){stopListening();retryVoice()}},14000)}}
+ r.onend=()=>{if(recognition!==r)return;recognition=null;if(micTimeout)window.clearTimeout?.(micTimeout);if(voiceState==='listening')retryVoice()}
+ r.onerror=e=>{if(recognition!==r)return;recognition=null;if(micTimeout)window.clearTimeout?.(micTimeout);retryVoice();if(e?.error==='not-allowed'||e?.error==='service-not-allowed')$('notice').textContent='माइक की अनुमति नहीं मिली। कृपया ब्राउज़र में अनुमति दें या टाइप करें।'}
  r.start()
 })
-$('clear').onclick=()=>{chatVersion++;turns=[];conversationState={};$('memory').checked=false;render();$('stop').click()}
+$('clear').onclick=()=>{chatVersion++;turns=[];conversationState={};lastSpoken='';voiceFailures=0;pendingAction=null;$('chatAction').hidden=true;$('memory').checked=false;$('ai').checked=false;$('syntheticAdult').checked=false;render();$('stop').click()}
 $('intent').onchange=()=>$('times').hidden=$('intent').value!=='visit'
 $('lead').onsubmit=task(async()=>{
  const data=Object.fromEntries(['parent','grade','language','session','intent','channel'].map(k=>[k,$(k).value]))
@@ -165,7 +197,7 @@ $('lead').onsubmit=task(async()=>{
  }finally{$('submit').disabled=false}
 })
 $('optout').onclick=task(async()=>{await api('optout',{id});$('receipt').textContent='Contact stopped. No further reminders.'})
-$('reset').onclick=()=>{delete sessionStorage.lead;id=null;sid=sessionStorage.sid=uuid();$('lead').reset();$('ai').checked=false;$('grade').value='Class 5';$('receipt').textContent='';$('clear').click();$('intent').onchange();step(0);task(times)()}
+$('reset').onclick=()=>{delete sessionStorage.lead;id=null;sid=sessionStorage.sid=uuid();$('lead').reset();$('ai').checked=false;$('syntheticAdult').checked=false;$('voiceConsent').checked=false;$('grade').value='Class 5';$('receipt').textContent='';$('clear').click();$('intent').onchange();step(0);task(times)()}
 $('erase').onclick=task(async()=>{const result=await api('erase',{id});$('reset').click();$('notice').textContent=result.pendingDeletes?'Erased locally. Remote deletion pending in this workspace.':'Enquiry erased.'})
 let reportData,deskVersion=0
 function lock(){
