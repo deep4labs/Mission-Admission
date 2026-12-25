@@ -433,3 +433,6 @@ async function knowledgeSave(op,body){
 $('knowledgeForm').onsubmit=task(()=>knowledgeSave('edit',{id:$('faqId').value,version:faqVersion,topic:$('faqTopic').value,source:$('faqSource').value,fictional:$('faqFictional').checked,questions:Object.fromEntries(['hi','hinglish','en'].map(l=>[l,$('faqQ'+l).value])),answers:Object.fromEntries(['hi','hinglish','en'].map(l=>[l,$('faqA'+l).value]))}))
 $('faqApprove').onclick=task(()=>knowledgeSave('approve',{id:faqSelected,version:faqVersion,confirm:$('faqReview').checked}))
 $('faqDisable').onclick=task(()=>knowledgeSave('disable',{id:faqSelected,version:faqVersion}))
+
+// Accessible compact navigation for Android/mobile layouts.
+const mobileToggle=$('mobileNavToggle'),mainNav=$('mainNav');if(mobileToggle&&mainNav){mobileToggle.addEventListener('click',()=>{const open=mainNav.classList.toggle('mobile-nav-open');mobileToggle.setAttribute('aria-expanded',String(open));mobileToggle.textContent=open?'✕ Close':'☰ Menu'});mainNav.addEventListener('click',e=>{if(e.target.closest('button')){mainNav.classList.remove('mobile-nav-open');mobileToggle.setAttribute('aria-expanded','false');mobileToggle.textContent='☰ Menu'}})}
