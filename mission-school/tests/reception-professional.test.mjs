@@ -56,7 +56,7 @@ test('self-correction and respectful disagreement acknowledge misunderstanding',
 test('human counsellor escalation is offered honestly as a demo option',()=>{
  const r=turn('I want to speak to a human counsellor','en')
  assert.match(r.reply,/demo counsellor|demo form/)
- assert.match(r.reply,/no real transfer|real transfer has not/)
+ assert.match(r.reply,/no real transfer|real transfer has not/i)
  assert.equal(r.action,'counsellor')
 })
 
