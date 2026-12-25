@@ -1,5 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {aggregateAdmissionMetrics,filterRecordsByRange} from '../apps/web/analytics-core.mjs';\nimport {performanceCounters} from '../apps/api/performance.mjs';
+import {aggregateAdmissionMetrics,filterRecordsByRange} from '../apps/web/analytics-core.mjs';
+import {performanceCounters} from '../apps/api/performance.mjs';
 const lead=(stage,extra={})=>({lead_status:stage,...extra});
 test('admission funnel counts stages once and calculates confirmed conversion',()=>{const r=aggregateAdmissionMetrics([lead('New Enquiry'),lead('Counselling'),lead('Application'),lead('Admission Confirmed'),lead('Enrolled')]);assert.equal(r.uniqueEnquiries,5);assert.equal(r.qualifiedLeads,4);assert.equal(r.applications,3);assert.equal(r.confirmedAdmissions,2);assert.equal(r.conversionRate,40)});
 test('empty range data has null conversion rather than fabricated zero percent',()=>{const r=aggregateAdmissionMetrics([]);assert.equal(r.uniqueEnquiries,0);assert.equal(r.conversionRate,null)});
