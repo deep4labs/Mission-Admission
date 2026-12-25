@@ -5,7 +5,7 @@ import {initial,apply} from '../apps/api/flow.mjs'
 const session='a12b3c4d-1234-4234-9234-a12b3c4d1234'
 const now=Date.parse('2026-12-25T10:00:00.000Z')
 function lead(db,{channel='phone',intent='counsellor',fail=false}={}){
- const saved=apply(db,'intake',{session_id:session,request_id:'req-intake',parent:'Mira Demo',grade:'Class 5',session:'2026-27',language:'hi',channel,intent,complaintCategory:intent==='complaint'?'safety':undefined,consent:true,fail},now)
+ const saved=apply(db,'intake',{session_id:session,request_id:'req-intake',parent:'Mira Demo',grade:'Class 5',session:'2027–28',language:'hi',channel,intent,complaintCategory:intent==='complaint'?'safety':undefined,consent:true,fail},now)
  return saved.id
 }
 function request(db,id,requestType='human',extra={}){
@@ -19,7 +19,7 @@ test('guardian request creates pending escalation only after consent and existin
  assert.equal(db.escalations.length,1)
  assert.equal(db.escalations[0].assignedTo,null)
  assert.equal(db.escalations[0].history[0].status,'pending')
- assert.equal(db.escalations[0].summary,'Class 5 · counsellor · 2026-27 · human')
+ assert.equal(db.escalations[0].summary,'Class 5 · counsellor · 2027–28 · human')
 })
 test('callback requires contact opt-in and a future time within retention',()=>{
  const db=initial(),id=lead(db,{channel:'none'})
