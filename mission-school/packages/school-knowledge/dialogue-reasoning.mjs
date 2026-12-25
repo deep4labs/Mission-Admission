@@ -9,8 +9,8 @@ const variants={
  hinglish:{hello:'Namaste! Ji, bataiye.',thanks:'Aapka welcome hai.',wellbeing:'Main theek hoon, thanks. Aapko kis tarah help chahiye?',stop:'Theek hai, main yahin rukti hoon.',complaint:'Yeh sunkar afsos hua. Aap chahein to complaint ya staff se baat karne ka option bata sakti hoon.',money:'Samajh sakti hoon ki fees concern hai. Bina confirmation discount ya installment promise nahi karungi. Total cost chahiye ya assistance ke options school se poochna chahenge?',clarify:'Main aapki baat samajhna chahti hoon. Aap information chahte hain, kisi issue ka solution, ya kisi person se baat?',correct:'Samajh gayi—main aapki pichhli baat correct karke aage badhungi.',objection:'Theek hai, koi pressure nahi. Aap sirf information bhi le sakte hain.',hesitation:'Koi jaldi nahi. Aaram se batayein, main sun rahi hoon.',handoff:'School administration review ke liye demo counsellor form khol sakti hoon. Real transfer ya callback active nahi hai; staff ko request accept karni hogi.'},
  en:{hello:'Hello! Of course—how can I help?',thanks:'You’re welcome.',wellbeing:'I’m doing well, thank you. What can I help you with?',stop:'Of course. I’ll stop here.',complaint:'I’m sorry that happened. If you’d like, I can help you find the complaint or staff-support option.',money:'I understand that affordability matters. I can’t promise a discount or instalment plan without confirmation. Would you like to ask the school about total cost, payment plans, or possible assistance?',clarify:'I want to understand what you need. Are you looking for information, help with a problem, or a person to speak with?',correct:'Got it—I’ll correct my understanding and continue from there.',objection:'That’s completely fine. No pressure; you can just explore information.',hesitation:'Take your time. I’m listening.',handoff:'I can open the demo counsellor form for school administration to review. No real transfer has happened; no real call has been placed; a staff member must accept the request.'}}
 const rx={
- stop:/^(?:stop|cancel|leave it|forget it|no more|don't continue|do not continue|not interested|unsubscribe|रोक|बंद करो|नहीं चाहिए|रहने दो|मत करो|बस करो|जाने दो|अभी नहीं)$/u,
- hello:/^(hii+|hlo+|hi+|helo+|hello+|hey+|namaste|namste|namsate|namaskar|नमस्ते|नमस्कार|हाय|हैलो|सुप्रभात|good morning|good evening)$/u,
+ stop:/^(?:stop(?: talking)?(?: not interested)?|not interested|cancel|leave it|forget it|no more|don't continue|do not continue|unsubscribe|रोक|बंद करो|नहीं चाहिए|रहने दो|मत करो|बस करो|जाने दो|अभी नहीं)$/iu,
+ hello:/^(?:hii+|hlo+|hi+|helo+|hello+|hey+|namaste|namste|namsate|namaskar)(?: aarohi)?$|^(?:नमस्ते|नमस्कार|हाय|हैलो|सुप्रभात|good morning|good evening)$/iu,
  thanks:/\b(thanks|thank you|thx|shukriya|dhanyavaad)\b|शुक्रिया|धन्यवाद/u,
  wellbeing:/\b(how are you|how r u|how's it going|kaisi ho|kaise ho|kya haal)\b|कैसी हो|कैसे हो|क्या हाल/u,
  complaint:/\b(complaint|complain|bad experience|upset|angry|rude|problem|issue|unhappy|disappointed)\b|शिकायत|परेशान|गुस्सा|नाराज़|नाराज|समस्या|दिक्कत|बुरा अनुभव/u,
@@ -33,7 +33,7 @@ export function interpretGuardian(history=[],language='hi',state={}){
  if(rx.hello.test(current))return {kind:'greeting',reply:t.hello,confirmed}
  if(has('thanks'))return {kind:'social',reply:t.thanks,confirmed}
  if(has('wellbeing'))return {kind:'social',reply:t.wellbeing,confirmed}
- if(has('money'))return {kind:'empathy',reply:t.money,confirmed,needsHuman:true}
+ if(has('money'))return {kind:'empathy',reply:t.money,confirmed}
  if(has('complaint'))return {kind:'complaint',reply:t.complaint,confirmed,needsHuman:true}
  if(has('objection'))return {kind:'objection',reply:t.objection,confirmed}
  if(has('hesitation'))return {kind:'hesitation',reply:t.hesitation,confirmed}
