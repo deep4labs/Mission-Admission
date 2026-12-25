@@ -220,7 +220,7 @@ function listen(probe=false){
  r.continuous=false;r.interimResults=true;r.maxAlternatives=3
  // Consume one final utterance only. Stop the microphone before replying so
  // Aarohi's own synthesized speech cannot become the next guardian question.
- const retryVoice=()=>{voiceFailures++;$('liveSpeech').textContent='';$('notice').textContent=voiceFailures>=2?($('language').value==='en'?'Try typing or choose the demo counsellor option.':'कृपया सवाल टाइप करें या डेमो काउंसलर विकल्प चुनें।'):$('language').value==='en'?'I could not hear that clearly. Speak again or type your question.':$('language').value==='hinglish'?'Awaaz saaf nahi mili. Dobara boliye ya sawal type kijiye.':'आवाज़ साफ़ नहीं मिली। दोबारा बोलिए या सवाल टाइप कीजिए।';setVoice('ready')}
+ const retryVoice=()=>{voiceFailures++;void api('telemetry',{signal:'voice_recognition_failure'}).catch(()=>{});$('liveSpeech').textContent='';$('notice').textContent=voiceFailures>=2?($('language').value==='en'?'Try typing or choose the demo counsellor option.':'कृपया सवाल टाइप करें या डेमो काउंसलर विकल्प चुनें।'):$('language').value==='en'?'I could not hear that clearly. Speak again or type your question.':$('language').value==='hinglish'?'Awaaz saaf nahi mili. Dobara boliye ya sawal type kijiye.':'आवाज़ साफ़ नहीं मिली। दोबारा बोलिए या सवाल टाइप कीजिए।';setVoice('ready')}
  r.onresult=e=>{
   if(recognition!==r)return
   const final=Array.from(e.results).filter(result=>result.isFinal===true)
