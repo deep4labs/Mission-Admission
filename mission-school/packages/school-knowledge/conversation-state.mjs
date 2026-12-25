@@ -1,7 +1,7 @@
 import {grades,sessions} from './demo.mjs'
 
 const digitMap=Object.fromEntries('०१२३४५६७८९'.split('').map((c,i)=>[c,String(i)]))
-const norm=s=>String(s||'').toLowerCase().replace(/[०-९]/g,c=>digitMap[c]).normalize('NFKC').replace(/[?!.,।؛,:]/g,' ').replace(/\s+/g,' ').trim()
+const norm=s=>String(s||'').toLowerCase().replace(/[०-९]/g,c=>digitMap[c]).normalize('NFKC').replace(/[?!.,।؛,:“”‘’()…]/g,' ').replace(/\s+/g,' ').trim()
 const patterns=[
  [/\b(?:class|grade)\s*(\d{1,2})\b|कक्षा\s*(\d{1,2})|क्लास\s*(\d{1,2})/i, m=>Number(m[1]||m[2]||m[3])],
  [/\b(?:class|grade)\s*(one|two|three|four|five|six|seven|eight)\b/i,m=>({one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8})[m[1].toLowerCase()]]
@@ -9,7 +9,7 @@ const patterns=[
 const yearMatch=s=>s.match(/\b(20\d{2})\s*(?:[-–/]\s*(\d{2,4}))?\b/)
 const visit=/\b(?:school\s*)?(?:visit|visitt|visti|tour|campus|come\s+to\s+school)\b|स्कूल\s*विजिट|स्कूल\s*आना|विद्यालय\s*देखना|मुलाकात|विज़िट/i
 const fees=/\b(?:fee|fees|feez|feees|fess|tuition|cost|charges|how\s+much)\b|फीस|फ़ीस|शुल्क|कितनी\s*(?:फीस|रकम)|और\s*कितनी/i
-const admission=/\b(?:admission|admit|enroll|enrol|apply|dakhila|daakhila)\b|दाखिला|दाख़िला|प्रवेश/i
+const admission=/\b(?:admission|admit|enroll|enrol|apply|dakhila|daakhila)\b|दाखिला|दाख़िला|प्रवेश|एडमिशन/i
 const document=/\b(?:document|docs|certificate|papers)\b|दस्तावेज|कागज़/i
 const gradeAliases={v:5,iv:4,iii:3,ii:2,i:1}
 export function deriveConversationState(history=[],language='hi',prior={}){
@@ -23,7 +23,11 @@ export function deriveConversationState(history=[],language='hi',prior={}){
   for(const [re,fn] of patterns){const m=q.match(re);if(m){grade=fn(m);break}}
   const roman=q.match(/\bclass\s*(i{1,3}|iv|v|vi{0,2})\b/i)
   if(!grade&&roman)grade=gradeAliases[roman[1].toLowerCase()]||null
+  if(!grade){const ordinal=q.match(/\b(?:class|grade|kaksha)\s*(\d{1,2})(?:st|nd|rd|th)\b|\b(\d{1,2})(?:st|nd|rd|th)\s*(?:class|grade)\b/i);if(ordinal)grade=Number(ordinal[1]||ordinal[2])}
+  if(!grade&&state.intent==='admission'&&/^[1-8]$/.test(q))grade=Number(q)
   if(grade&&grade>=1&&grade<=8)state.grade='Class '+grade
+  else if(/\bnursery\b|नर्सरी/i.test(q))state.grade='Nursery'
+  else if(/\b(?:kg|kindergarten)\b|केजी|किंडरगार्टन/i.test(q))state.grade='KG'
   const ym=yearMatch(q)
   if(ym){const start=Number(ym[1]);state.academicYear=start+'–'+String(start+1).slice(-2)}
   if(visit.test(q))state.intent='visit'
@@ -49,6 +53,6 @@ export function deriveConversationState(history=[],language='hi',prior={}){
  }else if(state.topic==='fees'&&/^(?:and how much|aur kitni|और कितनी|kitni|कितनी)$/.test(last)){
   clarification=null
  }
- const action=visit.test(last)?'visit':/\\b(?:counsell?or|call\\s+me|callback|talk\\s+to\\s+someone)\\b|काउंसलर|बात\\s*करना/i.test(last)?'counsellor':null
+ const action=visit.test(last)?'visit':/\b(?:counsell?or|call\s+me|callback|talk\s+to\s+someone)\b|काउंसलर|बात\s*करना/i.test(last)?'counsellor':null
  return {state,clarification,action,sessionValid:!!(state.academicYear&&available),sessionPast:past,sessionUnavailable:unavailable,lastMessage:last}
 }
