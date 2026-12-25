@@ -8,7 +8,7 @@ const validateIntent=b=>intents.includes(b.intent)&&(b.intent!=='complaint'||com
 const summary=b=>b.grade+' · '+b.intent+' · '+b.session+(b.intent==='complaint'?' · '+b.complaintCategory:'')
 const nextAction=b=>b.intent==='complaint'?'Review sample complaint':b.intent==='followup'?'Review sample follow-up':'Review enquiry'
 
-export function initial(){return {leads:[],mirror:{},errors:[],events:[],requests:[]}}
+export function initial(){return {leads:[],mirror:{},errors:[],events:[],requests:[],escalations:[],counsellors:{Anita:{available:true,status:'Available'},Ravi:{available:true,status:'Available'},Principal:{available:false,status:'Meeting by appointment'}}}}
 export function slots(db,now){
  const list=[]
  for(let i=1;i<=7;i++){
@@ -30,7 +30,8 @@ export function ensure(ok,message='Invalid request',code=400){
 }
 export function report(db){
  const leads=db.leads, enrolled=leads.filter(l=>l.lead_status===stages.at(-1)).length
- return {leads,events:db.events.slice(-50),errors:db.errors,enrolled,conversion:Math.round(100*enrolled/(leads.length||1)),visits:leads.filter(l=>l.slot).length}
+ db.escalations??=[];db.counsellors??={Anita:{available:true,status:'Available'},Ravi:{available:true,status:'Available'},Principal:{available:false,status:'Meeting by appointment'}}
+ return {leads,events:db.events.slice(-50),errors:db.errors,escalations:db.escalations.map(e=>({...e,notes:e.notes||[]})),counsellors:db.counsellors,enrolled,conversion:Math.round(100*enrolled/(leads.length||1)),visits:leads.filter(l=>l.slot).length}
 }
 export function apply(db,op,b,now=Date.now()){
  const at=new Date(now).toISOString(),future=h=>new Date(now+h*3600000).toISOString()
@@ -61,10 +62,12 @@ export function apply(db,op,b,now=Date.now()){
  return {id:l.id,duplicate:false}
  }
  if(op==='erase'||op==='retention'){
+ db.escalations??=[];
  const remove=db.leads.filter(l=>op==='erase'?l.session_id===b.session_id:Date.parse(l.created_at)<=now-30*86400000)
  for(const l of remove){
  db.leads.splice(db.leads.indexOf(l),1);delete db.mirror[l.id]
  for(const k of ['errors','events','requests'])db[k]=db[k].filter(e=>e.id!==l.id&&e.owner!==l.session_id)
+ db.escalations=db.escalations.filter(e=>e.leadId!==l.id)
  }
  if(remove.length)event({id:'anonymous'},'Removed '+remove.length+' expired or erased records')
  return {removed:remove.length}
@@ -78,6 +81,51 @@ export function apply(db,op,b,now=Date.now()){
  event(l,'Simulated '+l.preferred_contact_channel+' reminder · '+l.next_action);l.last=at;l.next_followup_at=null;sync(l);count++
  }}
  return {count}
+ }
+ db.escalations??=[];db.counsellors??={Anita:{available:true,status:'Available'},Ravi:{available:true,status:'Available'},Principal:{available:false,status:'Meeting by appointment'}}
+ if(op==='request-escalation'){
+  const lead=db.leads.find(x=>x.session_id===b.session_id&&x.id===b.id)
+  ensure(lead&&lead.consent_flag,'Enquiry and storage consent required',403)
+  ensure(!lead.optout_at&&lead.preferred_contact_channel!=='none','Contact consent is required for callback requests',403)
+  ensure(['human','urgent-complaint','principal-meeting','callback'].includes(b.requestType),'Invalid escalation type')
+  ensure(b.consent===true,'Escalation summary consent required',403)
+  const callbackAt=b.requestType==='callback'?Date.parse(b.callbackAt):null
+  if(b.requestType==='callback')ensure(Number.isFinite(callbackAt)&&callbackAt>=now&&callbackAt<Date.parse(lead.created_at)+30*86400000,'Choose a callback time within the consent retention window')
+  const existing=db.escalations.find(e=>e.leadId===lead.id&&e.status!=='resolved'&&e.requestType===b.requestType)
+  if(existing)return {id:existing.id,status:existing.status,duplicate:true,createdAt:existing.createdAt}
+  const priority=b.requestType==='urgent-complaint'?'Urgent':b.requestType==='principal-meeting'?'High':'Normal'
+  const e={id:crypto.randomUUID(),leadId:lead.id,session_id:lead.session_id,requestType:b.requestType,priority,status:'pending',assignedTo:null,acceptedAt:null,resolvedAt:null,callbackAt:callbackAt?new Date(callbackAt).toISOString():null,summary:(lead.summary||'Admission enquiry')+' · '+b.requestType,notes:[],history:[{at,action:'Requested by guardian',status:'pending'}],createdAt:at,updatedAt:at,firstResponseAt:null}
+  db.escalations.push(e);event(lead,'Human assistance requested · '+b.requestType)
+  return {id:e.id,status:e.status,createdAt:e.createdAt,callbackAt:e.callbackAt}
+ }
+ if(op==='escalations-assign'||op==='escalations-accept'||op==='escalations-resolve'||op==='escalations-note'||op==='escalations-priority'||op==='counsellor-availability'){
+  const e=db.escalations.find(x=>x.id===b.escalationId);ensure(e,'Escalation unavailable',404)
+  const audit=(action)=>{e.updatedAt=at;e.history.push({at,action,status:e.status,staff:b.staffName||'Staff'});if(e.history.length>100)e.history=e.history.slice(-100)}
+  if(op==='counsellor-availability'){
+   ensure(['Anita','Ravi','Principal'].includes(b.staffName)&&typeof b.available==='boolean','Invalid availability')
+   db.counsellors[b.staffName]={available:b.available,status:b.available?'Available':'Unavailable'}
+   return {staffName:b.staffName,available:b.available}
+  }
+  if(op==='escalations-assign'){
+   ensure(['Anita','Ravi','Principal'].includes(b.assignedTo),'Choose a known staff member')
+   ensure(db.counsellors[b.assignedTo]?.available||b.assignedTo==='Principal','Staff member unavailable',409)
+   e.assignedTo=b.assignedTo;e.status='assigned';e.firstResponseAt??=at;audit('Assigned to '+b.assignedTo)
+  }else if(op==='escalations-accept'){
+   ensure(e.status==='assigned'&&e.assignedTo===b.staffName,'Only the assigned counsellor can accept this request',403)
+   e.status='accepted';e.acceptedAt=at;e.firstResponseAt??=at;audit('Accepted by '+b.staffName)
+  }else if(op==='escalations-resolve'){
+   ensure(['assigned','accepted','pending'].includes(e.status),'Escalation cannot be resolved from this status',409)
+   ensure(typeof b.resolution==='string'&&b.resolution.trim().length>=3&&b.resolution.length<=500,'Add a short resolution note')
+   e.status='resolved';e.resolvedAt=at;e.resolution=b.resolution.trim();audit('Resolved')
+  }else if(op==='escalations-note'){
+   ensure(typeof b.note==='string'&&b.note.trim().length>=2&&b.note.length<=500,'Staff note must be 2–500 characters')
+   e.notes.push({at,staff:b.staffName||'Staff',note:b.note.trim()});if(e.notes.length>50)e.notes=e.notes.slice(-50);audit('Staff note added')
+  }else if(op==='escalations-priority'){
+   ensure(['Low','Normal','High','Urgent'].includes(b.priority),'Invalid priority')
+   e.priority=b.priority;audit('Priority changed to '+b.priority)
+  }
+  const lead=db.leads.find(x=>x.id===e.leadId);if(lead)event(lead,'Escalation '+e.status+' · '+e.id.slice(0,8))
+  return {id:e.id,status:e.status,updatedAt:e.updatedAt,responseMinutes:e.firstResponseAt?Math.max(0,Math.round((Date.parse(e.firstResponseAt)-Date.parse(e.createdAt))/60000)):null
  }
  const l=db.leads.find(x=>x.id===b.id)
  ensure(l&&(!b.session_id||l.session_id===b.session_id),'Enquiry unavailable',404)
