@@ -49,6 +49,7 @@ export function receptionTurn(history,lang,prior={}){
  if(old.kind==='stop')return say(old.kind,old.reply)
  if(old.kind==='frustration')return say(old.kind,old.reply)
  if(frame.uncertain){const s=situationReply(frame,state,lang,old,prior);if(s)return say(s.kind,s.reply,s.rows,s.action)}
+ if(frame.paused){const s=situationReply(frame,state,lang,old,prior);if(s)return say(s.kind,s.reply,s.rows,s.action)}
  // Conversational acts take precedence over admission-topic retrieval. This layer
  // interprets guardian intent without fabricating school facts or storing raw PII.
  const humanReply=conversationalReply(history,lang,state)
