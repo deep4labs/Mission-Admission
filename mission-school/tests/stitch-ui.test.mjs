@@ -20,6 +20,28 @@ test('Stitch screens retain reception, booking, staff navigation and explicit AI
  assert.equal(dom.get('reception').hidden,false);assert.equal(dom.get('ai').checked,false)
  dom.get('question').value='Fees?';await dom.get('chat').onsubmit({preventDefault(){}})
  assert.equal(requests.find(x=>x.url.endsWith('/chat')).body.allowAI,false);assert.equal(dom.get('reception').hidden,false)
+ // One spoken utterance must submit once, only after the final result.
+ let activeSpeech,stops=0
+ ctx.window.SpeechRecognition=class {constructor(){activeSpeech=this}start(){this.onstart?.()}stop(){stops++;this.onend?.()}abort(){this.onend?.()}}
+ ctx.SpeechSynthesisUtterance=class {constructor(text){this.text=text}}
+ ctx.speechSynthesis={speak(u){u.onend?.()},cancel(){}}
+ const beforeVoice=requests.filter(x=>x.url.endsWith('/chat')).length
+ await dom.get('mic').click()
+ const speech=activeSpeech
+ const result=(text,final,confidence=.9)=>Object.assign([{transcript:text,confidence}],{isFinal:final})
+ speech.onresult({results:[result('अधूरा',false)]})
+ assert.equal(requests.filter(x=>x.url.endsWith('/chat')).length,beforeVoice)
+ speech.onresult({results:[result('नमस्ते',true)]})
+ speech.onresult({results:[result('नमस्ते',true)]})
+ await new Promise(r=>setImmediate(r))
+ assert.equal(requests.filter(x=>x.url.endsWith('/chat')).length,beforeVoice+1)
+ assert.equal(stops,1)
+ await dom.get('mic').click()
+ activeSpeech.onresult({results:[result('अमृत खाओ',true,.10)]})
+ await new Promise(r=>setImmediate(r))
+ assert.equal(requests.filter(x=>x.url.endsWith('/chat')).length,beforeVoice+1)
+ assert.match(dom.get('notice').textContent,/आवाज़ साफ़ नहीं मिली/)
+
  dom.get('ai').checked=true;await dom.get('home').click();await new Promise(r=>setImmediate(r));assert.equal(dom.get('ai').checked,true)
  mode='visit';dom.get('question').value='School visit';await dom.get('chat').onsubmit({preventDefault(){}})
  assert.equal(dom.get('booking').hidden,false);assert.equal(dom.get('intent').value,'visit');assert.equal(dom.get('times').hidden,false)
