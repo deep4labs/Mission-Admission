@@ -4,6 +4,7 @@ import {guardianTurn,normalizeGuardian} from './guardian-intent.mjs'
 import {dialoguePolicy,avoidRepeatedQuestions} from './dialogue-policy.mjs'
 import {catalogue,retrieve} from './knowledge.mjs'
 import {situationFrame,situationReply,rememberSituation} from './situational-reasoning.mjs'
+import {conversationalReply} from './dialogue-reasoning.mjs'
 const tr=(l,hi,hinglish,en)=>l==='en'?en:l==='hinglish'?hinglish:hi
 const labels={admission:'admission', 'admission-process':'admission', 'admission-charges':'fees',availability:'eligibility',age:'eligibility',complaint:'support',board:'facilities',curriculum:'facilities'}
 const byTopic=new Map(catalogue.map(row=>[row.topic,row]))
@@ -45,6 +46,12 @@ export function receptionTurn(history,lang,prior={}){
  // Existing safeguards and explicit stop requests have precedence over any inferred intent.
  if(old.kind==='urgent')return say(old.kind,old.reply)
  if(old.kind==='stop'&&!frame.interrupted)return say(old.kind,old.reply)
+ // Conversational acts take precedence over admission-topic retrieval. This layer
+ // interprets guardian intent without fabricating school facts or storing raw PII.
+ const humanReply=conversationalReply(history,lang,state)
+ if(humanReply&&humanReply.kind==='stop')return say('stop',humanReply.reply)
+ if(humanReply&&['complaint','empathy','objection','hesitation','handoff','social','greeting','clarify'].includes(humanReply.kind))
+  return say(humanReply.kind,humanReply.reply,[],humanReply.kind==='complaint'?'complaint':humanReply.needsHuman?'counsellor':null)
  if(!frame.cancelled&&!frame.urgent){
   if(acts.closing&&old.kind!=='social')return say('social',t('धन्यवाद! फिर बात करेंगे। आपका दिन शुभ हो।','Shukriya! Phir baat karenge. Aapka din shubh ho.','Thank you! Speak again whenever you need. Have a good day.'))
   if(acts.pause){state.informationOnly=true;return say('stop',t('ज़रूर, आराम से सोचिए। कोई अनुरोध शुरू नहीं करूँगी।','Zaroor, aaram se sochiye. Koi request shuru nahi karungi.','Of course, take your time. I won’t initiate a request.'))}
