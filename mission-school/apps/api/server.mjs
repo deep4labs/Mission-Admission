@@ -8,6 +8,7 @@ import {initial,slots,report,ensure,stages,families} from './flow.mjs'
 import {grades,sessions,languages,counsel} from '../../packages/school-knowledge/demo.mjs'
 import {deriveConversationState} from '../../packages/school-knowledge/conversation-state.mjs'
 import {guardianTurn} from '../../packages/school-knowledge/guardian-intent.mjs'
+import {dialoguePolicy,avoidRepeatedQuestions} from '../../packages/school-knowledge/dialogue-policy.mjs'
 import {generate} from '../../packages/ai-counsellor/gemini.mjs'
 import {google} from '../../integrations/google.mjs'
 import {verifySyntheticLead} from '../../integrations/verify-render-google.mjs'
@@ -127,24 +128,25 @@ export function build(env=process.env,dependencies={}){
  ensure(b.history.every(t=>['user','model'].includes(t?.role)&&typeof t.text==='string'&&t.text.trim()&&t.text.length<=800&&!/@|(?:\d[ .-]*){7}/.test(t.text)),'Use demo questions only')
  const derived=deriveConversationState(b.history,b.language,b.state||{})
  const answer=counsel(b.history,b.language)
- const turn=guardianTurn(b.history,b.language,derived)
+ const turn=dialoguePolicy(b.history,b.language,derived,guardianTurn(b.history,b.language,derived))
+ const finish=reply=>avoidRepeatedQuestions(b.history,reply,b.language,derived.state)
  const context={...answer,...derived,grade:derived.state.grade||answer.grade,session:derived.sessionValid?derived.state.academicYear:undefined,action:turn.action||null,handoff:!!turn.action}
- if(turn.immediate)return out({...context,reply:turn.reply,engine:'Aarohi',intent:turn.kind})
+ if(turn.immediate)return out({...context,reply:finish(turn.reply),engine:'Aarohi',intent:turn.kind})
  if(derived.clarification==='past-session'||derived.clarification==='unavailable-session'){
-  const reply=b.language==='en'?(derived.sessionPast?'2025–26 is a past admission session. Did you mean 2027–28 or 2028–29?':'That admission session is not available in this demo. Would you like 2027–28 or 2028–29?'):b.language==='hinglish'?(derived.sessionPast?'2025–26 past session hai. Aap 2027–28 ya 2028–29 ke liye pooch rahe hain?':'Ye session demo mein available nahi hai. 2027–28 ya 2028–29?'):(derived.sessionPast?'2025–26 बीता हुआ सत्र है। क्या आप 2027–28 या 2028–29 के लिए पूछ रहे हैं?':'यह सत्र डेमो में उपलब्ध नहीं है। क्या आप 2027–28 या 2028–29 के लिए पूछ रहे हैं?')
-  return out({...context,reply,engine:'Aarohi',clarification:derived.clarification})
+  const reply=b.language==='en'?(derived.sessionPast?derived.state.academicYear+' is a past admission session. Did you mean 2027–28 or 2028–29?':'That admission session is not available in this demo. Would you like 2027–28 or 2028–29?'):b.language==='hinglish'?(derived.sessionPast?derived.state.academicYear+' past session hai. Aap 2027–28 ya 2028–29 ke liye pooch rahe hain?':'Ye session demo mein available nahi hai. 2027–28 ya 2028–29?'):(derived.sessionPast?derived.state.academicYear+' बीता हुआ सत्र है। क्या आप 2027–28 या 2028–29 के लिए पूछ रहे हैं?':'यह सत्र डेमो में उपलब्ध नहीं है। क्या आप 2027–28 या 2028–29 के लिए पूछ रहे हैं?')
+  return out({...context,reply:finish(reply),engine:'Aarohi',clarification:derived.clarification})
  }
  if(derived.clarification==='grade'){
   const reply=b.language==='en'?'Of course. Which class is the admission for?':b.language==='hinglish'?'Bilkul. Admission kis class ke liye chahiye?':'बिल्कुल। किस कक्षा में दाखिले के लिए जानकारी चाहिए?'
-  return out({...context,reply,engine:'Aarohi'})
+  return out({...context,reply:finish(reply),engine:'Aarohi'})
  }
  if(env.GEMINI_API_KEY&&env.GEMINI_MODEL&&b.allowAI===true){
  try{
  const reply=await generate({...b,state:derived.state,topic:turn.kind==='clarify'?null:turn.kind,latestIntent:turn.kind,sessionPast:derived.sessionPast,sessionUnavailable:derived.sessionUnavailable},b.history.map(({role,text})=>({role,parts:[{text}]})))
- if(reply)return out({...context,reply:reply.replace(/\[(?:Latest confirmed class|Admission intent):[^\]]*\]\s*/gi,'').trim(),engine:'Gemini'})
+ if(reply)return out({...context,reply:finish(reply.replace(/\[(?:Latest confirmed class|Admission intent):[^\]]*\]\s*/gi,'').trim()),engine:'Gemini'})
  }catch{}
  }
- return out({...context,reply:turn.reply,engine:'Aarohi',intent:turn.kind})
+ return out({...context,reply:finish(turn.reply),engine:'Aarohi',intent:turn.kind})
  }
  ensure(uuid(b.request_id),'Request ID required')
  const owner=b.session_id||'staff',digest=hash(JSON.stringify([op,b])).toString('hex')
