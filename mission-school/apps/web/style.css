@@ -232,3 +232,5 @@ nav button{font-size:12px;padding:8px 4px}
 @media(max-width:480px){.analytics-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.analytics-kpi{padding:12px}.analytics-bar-row{grid-template-columns:minmax(85px,1fr) minmax(45px,1fr) 32px;font-size:12px}.analytics-grid section{padding:14px}}
 
 #dashboard.performance-active > :not(:first-child):not(#performancePanel){display:none}#dashboard.performance-active > #performancePanel{display:block}
+
+.roi-toolbar{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin:16px 0}.roi-toolbar label{display:grid;gap:5px;font-weight:650}.roi-toolbar select{min-width:170px}@media print{header,nav,button,.tag,#notice,footer{display:none!important}body{background:#fff}.utility-panel{border:0;box-shadow:none}.roi-grid{grid-template-columns:repeat(3,1fr)}.performance-stat{break-inside:avoid}}
