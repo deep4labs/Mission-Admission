@@ -23,11 +23,17 @@ const gradeWords=[
  ['eighth','eight','athvi','aathvi','आठवीं','आठवी','एट्थ','आठ','8th']
 ]
 const tokens=s=>s.split(/\s+/)
-const numberedGrade=(q,context)=> {
+const numberedGrade=(q,context,index)=> {
  const words=tokens(q),matches=[]
+ const marker=/^(?:class|grade|कक्षा|क्लास|kaksha)$/
+ const fragment=words.filter(w=>!/^(?:no|nahi|nahin|नहीं|actually|sorry|गलत|मतलब|में|मे|me|mein|please|के|लिए|admission|dakhila|एडमिशन|दाखिला)$/.test(w))
+ if(/\b(?:years? old|age)\b|उम्र|आयु/.test(q))return null
  for(const [i,word] of words.entries()){
   const n=gradeWords.findIndex(g=>g.includes(word))
-  if(n>=0&&(context||/class|grade|कक्षा|क्लास|kaksha|admission|एडमिशन|दाखिला|दाखिले|प्रवेश/.test(q))&&(!/\b(?:years? old|age)\b|उम्र|आयु/.test(q)))matches.push(n+1)
+  // An ordinal in a fee or privacy question ("one-time fee", "number do")
+  // must not replace the confirmed grade. Use a nearby class marker or an
+  // actual short answer to the class question, including a child reference.
+  if(n>=0&&(marker.test(words[i-1]||'')||marker.test(words[i+1]||'')||(context&&fragment.length===1)||(index!==null&&i===words.length-1)))matches.push(n+1)
  }
  return matches.at(-1)||null
 }
@@ -61,7 +67,7 @@ export function deriveConversationState(history=[],language='hi',prior={}){
   if(!grade&&roman)grade=gradeAliases[roman[1].toLowerCase()]||null
   if(!grade){const ordinal=q.match(/\b(?:class|grade|kaksha)\s*(\d{1,2})(?:st|nd|rd|th)\b|\b(\d{1,2})(?:st|nd|rd|th)\s*(?:class|grade)\b/i);if(ordinal)grade=Number(ordinal[1]||ordinal[2])}
   if(!grade&&(state.intent==='admission'||state.intent==='visit')&&/^[1-8]$/.test(q))grade=Number(q)
-  if(!grade)grade=numberedGrade(q,state.intent==='admission'||state.intent==='visit'||index!==null)
+  if(!grade)grade=numberedGrade(q,state.intent==='admission'||state.intent==='visit'||index!==null,index)
   if(grade&&state.grade&&state.grade!=='Class '+grade&&/नहीं|गलत|मतलब|nahi|actually|instead|sorry|i mean/.test(q))state.corrected.push('grade')
   if(grade&&grade>=1&&grade<=8)state.grade='Class '+grade
   else if(grade&&grade>8)state.grade=null

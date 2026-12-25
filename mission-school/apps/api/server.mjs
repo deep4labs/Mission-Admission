@@ -101,7 +101,7 @@ export function build(env=process.env,dependencies={}){
  ensure(req.headers['content-type']?.split(';')[0]==='application/json','JSON required',415)
  const job=/^\/api\/wf\/(0[1-9]|10)$/.exec(url)
  const op=job?jobs[Number(job[1])]:url.slice(5)
- ensure(job||['chat','intake','optout','erase','handoff','book',...staff].includes(op),'Unknown route',404)
+ ensure(job||['chat','intake','update','optout','erase','handoff','book',...staff].includes(op),'Unknown route',404)
  const privileged=!!job||staff.includes(op)
  if(store&&!job)ensure(scope,'Refresh to initialise your demo',401)
  if(privileged&&(!store||job)){

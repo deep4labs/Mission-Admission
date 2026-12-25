@@ -143,6 +143,12 @@ test('HTTP staging uses PostgreSQL for intake and report',async t=>{
  await call('book',{id:crypto.randomUUID(),slot:'bad'},404)
  assert.equal((await call('intake')).id,lead.id)
  assert.equal((await call('report')).storage,'PostgreSQL')
+ await call('update',{id:lead.id,grade:'Class 4',session:'2028–29',consent:false},403)
+ await call('optout',{id:lead.id})
+ assert.equal((await call('update',{id:lead.id,grade:'Class 4',session:'2028–29',intent:'complaint',complaintCategory:'fees'})).updated,true)
+ const [corrected]=await a`select grade_interest,academic_session,channel,opted_out_at,expires_at=created_at+interval '720 hours' as retention_ok,payload->>'complaint_category' as complaint from mission.enquiries where id=${lead.id}`
+ assert.equal(corrected.grade_interest,'Class 4');assert.equal(corrected.academic_session,'2028–29');assert.equal(corrected.channel,'none');assert.ok(corrected.opted_out_at);assert.ok(corrected.retention_ok);assert.equal(corrected.complaint,'fees')
+
  assert.equal((await call('erase')).removed,1)
  await call('intake',{},409)
 })

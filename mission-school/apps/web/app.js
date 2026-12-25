@@ -6,11 +6,13 @@ localStorage.removeItem('agyanChat')
 let turns=[]
 try{const stored=JSON.parse(sessionStorage.agyanChat||'[]');if(Array.isArray(stored))turns=stored.slice(-20)}catch{}
 $('memory').checked=!!sessionStorage.agyanChat
+if($('memory').checked)try{const saved=JSON.parse(sessionStorage.agyanContext||'{}');if(saved&&typeof saved==='object'){conversationState=saved;if(['hi','hinglish','en'].includes(saved.language))$('language').value=saved.language}}catch{}
+
 
 async function api(op,data){
  const response=await fetch('/api/'+op,data?{method:'POST',headers:{'Content-Type':'application/json',...(access?{Authorization:'Bearer '+access}:{})},body:JSON.stringify({session_id:sid,request_id:uuid(),...data})}:{})
  const result=await response.json()
- if(!response.ok)throw Error(result.error)
+ if(!response.ok)throw Object.assign(Error(result.error),{status:response.status})
  return result
 }
 function task(fn){return async e=>{
@@ -39,14 +41,17 @@ async function times(){options=await api('options');$('ai').checked=!!options.ai
  }}
 function render(){
  turns=turns.slice(-20)
- if($('memory').checked)sessionStorage.agyanChat=JSON.stringify(turns)
- else delete sessionStorage.agyanChat
+ if($('memory').checked){
+  sessionStorage.agyanChat=JSON.stringify(turns)
+  const {grade,academicYear,intent,topic,language,children,activeChild,informationOnly,answeredTopics}=conversationState
+  sessionStorage.agyanContext=JSON.stringify({grade,academicYear,intent,topic,language,children,activeChild,informationOnly,answeredTopics})
+ }else{delete sessionStorage.agyanChat;delete sessionStorage.agyanContext}
  $('log').replaceChildren()
  for(const t of turns.length?turns:[{text:'नमस्ते! मैं आरोही हूँ, स्कूल की AI रिसेप्शनिस्ट। बताइए, मैं आपकी क्या मदद कर सकती हूँ?',role:'model'}]){
  const p=document.createElement('p');p.className=t.role;p.textContent=(t.engine?t.engine+' · ':'')+t.text;$('log').append(p)
  }
  $('log').scrollTop=$('log').scrollHeight
- $('optout').disabled=$('erase').disabled=!id
+ $('optout').disabled=$('erase').disabled=!id; $('updateChoice').hidden=!id; if(!id)$('updateLead').checked=false
 }
 $('ai').checked=false; $('syntheticAdult').checked=false; $('voiceConsent').checked=false
 let voiceState='ready'
@@ -73,7 +78,7 @@ function step(index){
  }
  if(index===2){
   const fields=['parent','grade','session','intent','channel']
-  if($('intent').value==='visit')fields.push('slot')
+  if($('intent').value==='visit')fields.push('slot'); if($('intent').value==='complaint')fields.push('complaintCategory')
   $('summary').textContent=fields.map(k=>$(k).selectedOptions[0]?.textContent).join(' · ')
  }
  $(['parent','intent','consent'][index]).focus()
@@ -123,20 +128,21 @@ async function send(text,mode='text'){
  setVoice('thinking')
  try{
  const before=sid,version=voiceVersion,chat=chatVersion
+ if(!options)await times()
  const history=[...turns,{role:'user',text}].slice(-20)
  const d=await api('chat',{history,state:conversationState,language:$('language').value,mode,allowAI:$('ai').checked,syntheticAdult:$('syntheticAdult').checked})
  if(before!==sid||chat!==chatVersion)return
- conversationState=d.state||conversationState;turns=[...history,{role:'model',text:d.reply,engine:d.engine,topic:d.state?.topic}];render()
+ conversationState=d.state||conversationState;if(d.intent==='privacy')history[history.length-1]={role:'user',text:'[Private demo input omitted]'};turns=[...history,{role:'model',text:d.reply,engine:d.engine,topic:d.state?.topic}];render()
  if(options.grades.includes(d.grade))$('grade').value=d.grade
  if(d.session)$('session').value=d.session
- pendingAction=d.action==='visit'?'visit':d.action==='counsellor'||d.handoff?'counsellor':null
+ pendingAction=['visit','complaint','followup','counsellor'].includes(d.action)?d.action:d.handoff?'counsellor':null
  $('chatAction').hidden=!pendingAction
- $('chatAction').textContent=pendingAction==='visit'?'डेमो विज़िट फॉर्म खोलें':'डेमो काउंसलर फॉर्म खोलें'
+ $('chatAction').textContent=pendingAction==='visit'?'डेमो विज़िट फॉर्म खोलें':pendingAction==='complaint'?'नमूना शिकायत फॉर्म खोलें':pendingAction==='followup'?'डेमो फॉलो-अप फॉर्म खोलें':'डेमो काउंसलर फॉर्म खोलें'
  $('question').value=''
  lastSpoken=d.reply
  if(mode==='voice'&&version===voiceVersion)speak(d.reply)
 
- }catch(err){$('notice').textContent=$('language').value==='en'?'Chat could not connect. Please try again or type later.':'बातचीत जुड़ नहीं पाई। फिर कोशिश करें या टाइप करें।'}finally{busy=false;if(voiceState!=='speaking')setVoice('ready')}
+ }catch(err){$('notice').textContent=err.status===400?($('language').value==='en'?'Use fictional demo questions only. Please remove private contact information.':'केवल काल्पनिक सवाल पूछें। निजी संपर्क जानकारी हटाएँ।'):($('language').value==='en'?'Chat could not connect. Please try again or type later.':'बातचीत जुड़ नहीं पाई। फिर कोशिश करें या टाइप करें।')}finally{busy=false;if(voiceState!=='speaking')setVoice('ready')}
 }
 $('memory').onchange=render
 $('chat').onsubmit=task(()=>send($('question').value))
@@ -176,16 +182,19 @@ $('mic').onclick=task(()=>{
  r.start()
 })
 $('clear').onclick=()=>{chatVersion++;turns=[];conversationState={};lastSpoken='';voiceFailures=0;pendingAction=null;$('chatAction').hidden=true;$('memory').checked=false;$('ai').checked=false;$('syntheticAdult').checked=false;render();$('stop').click()}
-$('intent').onchange=()=>$('times').hidden=$('intent').value!=='visit'
+$('intent').onchange=()=>{$('times').hidden=$('intent').value!=='visit';$('complaintFields').hidden=$('intent').value!=='complaint'}
 $('lead').onsubmit=task(async()=>{
  const data=Object.fromEntries(['parent','grade','language','session','intent','channel'].map(k=>[k,$(k).value]))
  data.fail=$('fail').checked
+ if(data.intent==='complaint')data.complaintCategory=$('complaintCategory').value
  const slot=$('slot').value
  $('submit').disabled=true
  try{
- const answer=await api('intake',{...data,consent:$('consent').checked,student:$('student').checked,studentConsent:$('student').checked})
+ const updating=!!id&&$('updateLead').checked
+ const answer=await api(updating?'update':'intake',{...data,...(updating?{id}:{}),consent:$('consent').checked,student:$('student').checked,studentConsent:$('student').checked})
  id=sessionStorage.lead=answer.id;render()
- $('receipt').textContent=answer.duplicate?'Existing enquiry found. Contact settings unchanged.':'Sample enquiry saved.'
+ $('receipt').textContent=answer.updated?'Sample enquiry corrected. Contact settings unchanged.':answer.duplicate?'Existing enquiry found. Contact settings unchanged.':data.intent==='complaint'?'Sample complaint registered. No real complaint sent.':data.intent==='followup'?'Sample follow-up request saved. No real callback arranged.':'Sample enquiry saved.'
+ $('updateLead').checked=false
  if(answer.slot){$('receipt').textContent+=' Existing visit · '+localTime(answer.slot);return}
  if(data.intent!=='enquiry'&&!data.fail){
  if(!answer.owner)await api('handoff',{id,owner:'Anita'});$('receipt').textContent+=' Assigned to '+(answer.owner||'Anita')+'.'

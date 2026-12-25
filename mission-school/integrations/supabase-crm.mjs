@@ -87,6 +87,7 @@ export function schoolStore(sql,school,environment,expectedRole){
        ${l.next_followup_at},${l.created_at}::timestamptz+interval '720 hours',${l.created_at},${l.updated_at},
        ${tx.json(l)},${mirror[l.id]?tx.json(mirror[l.id]):null})
       on conflict(id) do update set stage=excluded.stage,channel=excluded.channel,
+       grade_interest=excluded.grade_interest,academic_session=excluded.academic_session,language=excluded.language,
        opted_out_at=excluded.opted_out_at,next_followup_at=excluded.next_followup_at,
        updated_at=excluded.updated_at,payload=excluded.payload,mirror=excluded.mirror
       where e.school=excluded.school and e.scope=excluded.scope and e.session_id=excluded.session_id

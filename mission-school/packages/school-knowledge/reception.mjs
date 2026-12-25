@@ -21,7 +21,7 @@ const correction=/^(?:no|nahi|nahin|नहीं|actually|sorry|गलत|मत
 const topicSwitch=/\b(?:instead|change topic|different question)\b|दूसरी बात|अलग सवाल/u
 const directRequest=/\b(?:book|reserve|schedule|arrange|want to visit|visit the school|call me|connect me|request callback|speak to|talk to|chahiye|karna hai)\b|बुक|करनी है|करना है|आना है|देखना है|बात करनी|बात करना|बात कराइए|कॉल बैक चाहिए/u
 const safeAnswer=(row,l)=>row.answers[l]
-function evidence(rows){return rows.map(r=>({topic:r.topic,approval:r.status,source:r.source}))}
+function evidence(rows){return rows.map(r=>({topic:r.topic,faqId:r.faqId||null,approval:r.status,source:r.source}))}
 function replyGrade(state,l){return state.grade?.startsWith('Class ')?tr(l,'कक्षा '+state.grade.slice(6),state.grade,state.grade):state.grade}
 const recentTopics=history=>history.filter(x=>x.role==='model').map(x=>x.topic).filter(x=>byTopic.has(x)).slice(-10)
 export function receptionTurn(history,lang,prior={}){
@@ -32,7 +32,7 @@ export function receptionTurn(history,lang,prior={}){
   if(rows.length)state.topic=rows[0].topic;else if(byTopic.has(kind))state.topic=kind
   state.pending=kind==='admission'&&!state.grade?'grade':null
   state.answeredTopics=[...new Set([...recentTopics(history),...(Array.isArray(prior?.answeredTopics)?prior.answeredTopics.filter(t=>byTopic.has(t)).slice(-15):[]),...rows.map(r=>r.topic)])].slice(-15)
-  state.handoff=action==='counsellor'?'offered':'none'
+  state.handoff=['counsellor','complaint','followup'].includes(action)?'offered':'none'
   return {...d,state,kind,reply:avoidRepeatedQuestions(history,reply,lang,state),action,knowledge:evidence(rows)}
  }
  const t=(...v)=>tr(lang,...v)
@@ -110,7 +110,7 @@ export function receptionTurn(history,lang,prior={}){
   if(/^(?:hello|hi|hey|नमस्ते|नमस्कार|namaste)\b|^नमस्ते|^नमस्कार/.test(q))answer=t('नमस्ते! ','Namaste! ','Hello! ')+answer
   // Informational questions never navigate away. Explicit requests may offer the form.
   let action=null
-  if(!state.informationOnly&&directRequest.test(q)&&topics.some(r=>r==='visit'||r==='counsellor'||r==='complaint'))action=topics.includes('visit')?'visit':'counsellor'
+  if(!state.informationOnly&&(directRequest.test(q)||/register a complaint|report a problem|शिकायत करनी है|समस्या दर्ज करें/.test(q))&&topics.some(r=>r==='visit'||r==='counsellor'||r==='complaint'))action=topics.includes('visit')?'visit':topics.includes('complaint')?'complaint':'counsellor'
   if(old.kind==='visit'&&topics.includes('visit')&&/^(?:school visit|visit|विज़िट|स्कूल विजिट|school dekhna)$/.test(q)&&!state.informationOnly)action='visit'
   const kind=old.kind==='empathy'&&!topics.some(x=>['sibling','scholarship'].includes(x))?'empathy':rows.length===1?getLabel(rows[0].topic):rows.map(r=>getLabel(r.topic)).filter((v,i,a)=>a.indexOf(v)===i).join('+')
   return say(kind,answer,rows,action)

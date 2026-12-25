@@ -21,10 +21,10 @@ test('Stitch screens retain reception, booking, staff navigation and explicit AI
  dom.get('question').value='Fees?';await dom.get('chat').onsubmit({preventDefault(){}})
  assert.equal(requests.find(x=>x.url.endsWith('/chat')).body.allowAI,false);assert.equal(dom.get('reception').hidden,false)
  // One spoken utterance must submit once, only after the final result.
- let activeSpeech,stops=0
+ let activeSpeech,stops=0,spoken=[]
  ctx.window.SpeechRecognition=class {constructor(){activeSpeech=this}start(){this.onstart?.()}stop(){stops++;this.onend?.()}abort(){this.onend?.()}}
  ctx.SpeechSynthesisUtterance=class {constructor(text){this.text=text}}
- ctx.speechSynthesis={speak(u){u.onend?.()},cancel(){}}
+ ctx.speechSynthesis={speak(u){spoken.push({text:u.text,rate:u.rate,lang:u.lang});u.onend?.()},cancel(){},getVoices(){return [{name:'Swara',lang:'hi-IN'}]}};ctx.window.speechSynthesis=ctx.speechSynthesis
  const beforeVoice=requests.filter(x=>x.url.endsWith('/chat')).length
  await dom.get('mic').click();assert.match(dom.get('notice').textContent,/सहमति/);assert.equal(activeSpeech,undefined)
  dom.get('voiceConsent').checked=true
@@ -37,12 +37,15 @@ test('Stitch screens retain reception, booking, staff navigation and explicit AI
  speech.onresult({results:[result('नमस्ते',true)]})
  await new Promise(r=>setImmediate(r))
  assert.equal(requests.filter(x=>x.url.endsWith('/chat')).length,beforeVoice+1)
- assert.equal(stops,1)
+ assert.equal(stops,1);assert.equal(spoken.length,1);assert.equal(spoken[0].lang,'hi-IN')
+ dom.get('speechRate').value='0.8';dom.get('repeat').click();assert.equal(spoken.at(-1).rate,0.8)
+ const spokenCount=spoken.length;dom.get('mute').click();dom.get('repeat').click();assert.equal(spoken.length,spokenCount);dom.get('mute').click()
+
  await dom.get('mic').click()
  activeSpeech.onresult({results:[result('अमृत खाओ',true,.10)]})
  await new Promise(r=>setImmediate(r))
  assert.equal(requests.filter(x=>x.url.endsWith('/chat')).length,beforeVoice+1)
- assert.match(dom.get('notice').textContent,/आवाज़ साफ़ नहीं मिली/)
+ assert.match(dom.get('notice').textContent,/आवाज़ साफ़ नहीं मिली/);assert.equal(spoken.length,spokenCount)
 
  dom.get('ai').checked=true;await dom.get('home').click();await new Promise(r=>setImmediate(r));assert.equal(dom.get('ai').checked,true)
  mode='visit';dom.get('question').value='School visit';await dom.get('chat').onsubmit({preventDefault(){}})

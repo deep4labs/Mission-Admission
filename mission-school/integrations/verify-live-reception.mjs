@@ -54,7 +54,13 @@ async function prepare(){
  assert.equal((await post('optout',{id,session_id:payload.session_id})).status,200)
  const report=await post('report',{});assert.equal(report.data.storage,'PostgreSQL')
  const saved=report.data.leads.find(l=>l.id===id);assert.ok(saved);assert.equal(saved.preferred_contact_channel,'none');assert.equal(saved.next_followup_at,null);assert.ok(saved.slot);assert.equal(saved.assigned_counsellor,'Anita')
- assert.equal(report.data.leads.filter(l=>l.id===id).length,1);assert.equal(report.data.errors.filter(e=>e.id===id).length,0);pass('persistent opt-out, update, clean sync queue')
+ assert.equal(report.data.leads.filter(l=>l.id===id).length,1);assert.equal(report.data.errors.filter(e=>e.id===id).length,0);pass('persistent opt-out, assignment update, clean sync queue')
+ const corrected={...payload,request_id:randomUUID(),id,grade:'Class 4',session:'2028–29',intent:'complaint',complaintCategory:'transport'}
+ assert.equal((await post('update',{...corrected,consent:false})).status,403)
+ const update=await post('update',{...corrected,request_id:randomUUID()});assert.equal(update.status,200);assert.equal(update.data.updated,true)
+ const after=await post('report',{}),record=after.data.leads.find(l=>l.id===id)
+ assert.equal(record.grade_interest,'Class 4');assert.equal(record.academic_session,'2028–29');assert.equal(record.complaint_category,'transport');assert.equal(record.preferred_contact_channel,'none');assert.ok(record.slot);assert.equal(after.data.errors.filter(e=>e.id===id).length,0)
+ pass('consented class/session correction and structured sample complaint persist; opt-out unchanged')
 }
 async function cleanup(){
  if(!payload)return

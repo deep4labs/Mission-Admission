@@ -7,7 +7,7 @@ const rows=[
 entry('intro','demo-approved','demo.mjs; README.md',['यह Sunrise Demo School का काल्पनिक डेमो है। मैं आरोही, AI रिसेप्शनिस्ट हूँ।','Yeh Sunrise Demo School ka fictional demo hai. Main Aarohi, AI receptionist hoon.','This is the fictional Sunrise Demo School demo. I’m Aarohi, the AI receptionist.'],
 ['स्कूल का परिचय|स्कूल के बारे में बताइए|यह कौन सा स्कूल है|स्कूल का नाम|स्कूल की जानकारी|आपका विद्यालय|स्कूल परिचय','school ka parichay|school ke bare mein batao|kaunsa school hai|school ka naam|school ki jaankari|aapka school|school ke baare mein','introduce the school|tell me about the school|which school is this|school name|school information|about your school|school introduction'],/school (?:introduction|information)|स्कूल का परिचय|school ke baare|विद्यालय का परिचय/u),
 entry('admission-process','demo-approved','apps/api/flow.mjs; apps/web/index.html',['डेमो में कक्षा और सत्र चुनें, फिर फॉर्म में पूछताछ का उद्देश्य और सहमति दें। यह केवल नमूना प्रवेश प्रक्रिया है; वास्तविक प्रवेश की गारंटी नहीं है।','Demo mein class aur session chunein, phir form mein enquiry ka purpose aur consent dein. Yeh sample process hai; admission ki guarantee nahi.','In the demo, select a grade and session, choose the enquiry purpose and give consent in the form. This is a sample process; admission is not guaranteed.'],
-['प्रवेश कैसे लें|दाखिले की प्रक्रिया|एडमिशन कैसे होता है|फॉर्म कैसे भरें|दाखिला कब शुरू होगा|आवेदन कैसे करें|प्रवेश के चरण','admission kaise lein|dakhile ki process|admission kaise hota hai|form kaise bharein|admission kab shuru|apply kaise karein|admission ke steps','how do I apply|admission process|how does admission work|how to fill the form|how to start admission|application steps|admission procedure'],/प्रक्रिया|कैसे (?:लें|करें|होता)|admission (?:process|procedure|steps|kaise)|how (?:do i apply|to apply|does admission)|application steps|form kaise/u),
+['प्रवेश कैसे लें|दाखिले की प्रक्रिया|एडमिशन कैसे होता है|फॉर्म कैसे भरें|दाखिला कब शुरू होगा|आवेदन कैसे करें|प्रवेश के चरण','admission kaise lein|dakhile ki process|admission kaise hota hai|form kaise bharein|admission kab shuru|apply kaise karein|admission ke steps','how do I apply|admission process|how does admission work|how to fill the form|when does admission start|application steps|admission procedure'],/प्रक्रिया|कैसे (?:लें|करें|होता)|admission (?:process|procedure|steps|kaise)|how (?:do i apply|to apply|does admission)|application steps|form kaise/u),
 entry('eligibility','pending-approval','pending: school admission policy',['कक्षा की पात्रता और प्रवेश नियम अभी सत्यापित नहीं हैं। स्कूल कार्यालय से कक्षा और सत्र के अनुसार पुष्टि करें।','Class eligibility aur admission rules verified nahi hain. School office se class aur session ke hisaab se confirm karein.','Class eligibility and admissions rules have not been verified. Confirm them with the office for the relevant grade and session.'],
 ['दाखिले की पात्रता|क्या मेरा बच्चा पात्र है|प्रवेश योग्यता|प्रवेश नियम|दूसरे स्कूल से दाखिला|टेस्ट देना होगा|इंटरव्यू होगा','eligibility kya hai|bachcha eligible hai|admission qualification|admission rules|dusre school se transfer|entrance test hoga|interview hoga','admission eligibility|is my child eligible|entry requirements|admission rules|transfer admission|entrance test required|is there an interview'],/eligib|पात्रता|योग्यता|entrance test|interview|इंटरव्यू|प्रवेश नियम/u),
 entry('age','pending-approval','pending: school age criteria',['हर कक्षा के लिए उम्र की सीमा और कटऑफ तारीख स्कूल से पुष्टि करनी होगी। यहाँ कोई आधिकारिक आयु नियम उपलब्ध नहीं है।','Har class ki age limit aur cutoff school se confirm karni hogi. Official age rule available nahi hai.','Confirm the age range and cutoff date with the school for the relevant class. No official age criteria are available here.'],
@@ -67,11 +67,34 @@ entry('contact','pending-approval','pending: school verified contact and escalat
 ]
 const languages=['hi','hinglish','en']
 export const catalogue=Object.freeze(rows.map(row=>Object.freeze({...row,answers:Object.fromEntries(languages.map((l,i)=>[l,row.answers[i]]))})))
-export const faqEntries=Object.freeze(rows.flatMap(row=>Array.from({length:7},(_,i)=>Object.freeze({
- id:row.topic+'-'+(i+1),school:'sunrise-demo',topic:row.topic,approval:row.status,source:row.source,
- questions:Object.fromEntries(languages.map((l,j)=>[l,row.questions[j].split('|')[i]])),
- answers:Object.fromEntries(languages.map((l,j)=>[l,row.answers[j]]))
-}))))
+// Question-level overrides prevent an approved demo range from being confused
+// with actual seat availability, school dates or an appointment change.
+const specifics={
+ 'admission-process-5':{approval:'pending-approval',source:'pending: school admissions calendar',extra:['दाखिले की वास्तविक शुरुआत की तारीख उपलब्ध नहीं है।','Real admission start date available nahi hai.','The actual admission start date is unavailable.']},
+ 'availability-2':{approval:'pending-approval',source:'pending: real seat inventory',extra:['खाली सीट की पुष्टि के लिए स्कूल से संपर्क करें।','Seat khaali hai ya nahi, school se confirm karein.','Confirm whether a seat is vacant with the school.']},
+ 'availability-5':{approval:'pending-approval',source:'pending: admissions calendar',extra:['अंतिम तारीख का अनुमान नहीं लगाया जा सकता।','Last date ka guess nahi kar sakti.','The actual deadline cannot be inferred.']},
+ 'availability-6':{approval:'pending-approval',source:'pending: seat inventory'},
+ 'visit-6':{approval:'pending-approval',source:'pending: approved rescheduling policy; demo booking remains fixed',extra:['डेमो में मौजूदा विज़िट स्वतः नहीं बदलेगी; वास्तविक बदलाव के लिए स्कूल की पुष्टि चाहिए।','Existing demo visit automatically change nahi hogi; real change ke liye school confirmation chahiye.','An existing demo visit will not change automatically; an actual reschedule requires school confirmation.']},
+ 'complaint-5':{approval:'pending-approval',source:'pending: complaint response SLA',extra:['जवाब मिलने की समय-सीमा अभी तय नहीं है।','Response timeframe verified nahi hai.','There is no verified response timeframe.']},
+ 'fees-6':{extra:['देय तारीख भी स्कूल से लिखित में पूछें।','Due date bhi school se confirm karein.','Ask the office for the due date in writing.']},
+ 'fees-7':{extra:['भुगतान करने से पहले स्कूल के सत्यापित माध्यम और रसीद की पुष्टि करें।','Payment se pehle verified method aur receipt confirm karein.','Confirm the official payment method and receipt before making a payment.']},
+ 'transport-4':{extra:['सार्वजनिक क्षेत्र या सामान्य लैंडमार्क से रूट पूछ सकते हैं।','General area ya public landmark se route pooch sakte hain.','A general area or public landmark is enough to ask about routes.']},
+ 'transport-5':{extra:['पिकअप और ड्रॉप का अलग समय पूछें।','Pickup aur drop ka alag timing poochhein.','Ask for both pickup and drop-off times.']},
+ 'documents-3':{extra:['टीसी कब जरूरी है, यह पिछली पढ़ाई और कक्षा पर निर्भर हो सकता है।','TC kab zaroori hai, previous school aur class par depend kar sakta hai.','A transfer certificate requirement may depend on the previous schooling and grade.']},
+ 'uniform-3':{extra:['कीमत और अनिवार्य वस्तुओं की लिखित सूची लें।','Price aur required items ki written list lein.','Request a written price and mandatory-items list.']},
+ 'refund-5':{extra:['वापसी की समय-सीमा और भुगतान प्रमाण के नियम पूछें।','Refund timeline aur proof requirements poochhein.','Ask about the refund timeline and required proof of payment.']},
+ 'safety-4':{extra:['स्कूल से अधिकृत पिकअप व्यक्तियों की प्रक्रिया पूछें।','Authorised pickup person ke rules school se poochhein.','Ask how an authorised pickup person is registered.']},
+ 'contact-1':{extra:['अनधिकृत नंबर पर कॉल न करें।','Unverified number par call na karein.','Avoid calling an unverified number.']}
+}
+export const faqEntries=Object.freeze(rows.flatMap(row=>Array.from({length:7},(_,i)=>{
+ const id=row.topic+'-'+(i+1),detail=specifics[id]||{}
+ return Object.freeze({
+  id,school:'sunrise-demo',topic:row.topic,approval:detail.approval||row.status,source:detail.source||row.source,
+  questions:Object.fromEntries(languages.map((l,j)=>[l,row.questions[j].split('|')[i]])),
+  answers:Object.fromEntries(languages.map((l,j)=>[l,row.answers[j]+(detail.extra?' '+detail.extra[j]:'')]))
+ })
+})))
+
 const norm=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\p{P}\p{S}]+/gu,' ').replace(/\s+/g,' ').trim()
 const stop=new Set('is are the a an can do does i me my you your please what how which when where kaise kitni kitna to for of and in hai hain ho kya ka ki ke se mein me ko aur batao बताइए क्या है हैं का की के में से को और मेरा मेरे आप मुझे चाहिए'.split(' '))
 const words=s=>norm(s).split(' ').filter(w=>w.length>1&&!stop.has(w))
@@ -92,5 +115,9 @@ export function retrieve(query){
   }
   return {topic:row.topic,score}
  }).filter(x=>x.score>=4).sort((a,b)=>b.score-a.score)
- return ranked.slice(0,4).map(x=>({...catalogue.find(r=>r.topic===x.topic),score:x.score}))
+ return ranked.slice(0,4).map(x=>{
+  const row=catalogue.find(r=>r.topic===x.topic)
+  const faq=faqEntries.find(e=>e.topic===x.topic&&Object.values(e.questions).some(q2=>norm(q2)===q))
+  return {...row,score:x.score,...(faq?{faqId:faq.id,status:faq.approval,source:faq.source,answers:faq.answers}:{})}
+ })
 }
