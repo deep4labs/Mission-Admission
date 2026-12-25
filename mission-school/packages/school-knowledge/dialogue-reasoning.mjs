@@ -33,7 +33,7 @@ export function interpretGuardian(history=[],language='hi',state={}){
  if(rx.hello.test(current))return {kind:'greeting',reply:t.hello,confirmed}
  if(has('thanks'))return {kind:'social',reply:t.thanks,confirmed}
  if(has('wellbeing'))return {kind:'social',reply:t.wellbeing,confirmed}
- if(has('money'))return {kind:'empathy',reply:t.money,confirmed}
+ if(has('money')||/पैसे.{0,12}(?:दिक्कत|कमी)|फीस.*(?:ज्यादा|महंगी|महँगी)/u.test(current))return {kind:'empathy',reply:t.money,confirmed}
  if(has('complaint'))return {kind:'complaint',reply:t.complaint,confirmed,needsHuman:true}
  if(has('objection'))return {kind:'objection',reply:t.objection,confirmed}
  if(has('hesitation'))return {kind:'hesitation',reply:t.hesitation,confirmed}
