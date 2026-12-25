@@ -88,6 +88,7 @@ export function apply(db,op,b,now=Date.now()){
   ensure(lead&&lead.consent_flag,'Enquiry and storage consent required',403)
   if(b.requestType==='callback'||b.requestType==='principal-meeting')ensure(!lead.optout_at&&lead.preferred_contact_channel!=='none','Contact consent is required for callback or meeting coordination',403)
   ensure(['human','urgent-complaint','principal-meeting','callback'].includes(b.requestType),'Invalid escalation type')
+  if(b.requestType==='urgent-complaint')ensure(lead.intent==='complaint','Urgent complaint escalation requires a complaint enquiry',409)
   ensure(b.consent===true,'Escalation summary consent required',403)
   const callbackAt=b.requestType==='callback'?Date.parse(b.callbackAt):null
   if(b.requestType==='callback')ensure(Number.isFinite(callbackAt)&&callbackAt>=now&&callbackAt<Date.parse(lead.created_at)+30*86400000,'Choose a callback time within the consent retention window')
@@ -109,7 +110,7 @@ export function apply(db,op,b,now=Date.now()){
   const audit=(action)=>{e.updatedAt=at;e.history.push({at,action,status:e.status,staff:b.staffName||'Staff'});if(e.history.length>100)e.history=e.history.slice(-100)}
   if(op==='escalations-assign'){
    ensure(['Anita','Ravi','Principal'].includes(b.assignedTo),'Choose a known staff member')
-   ensure(db.counsellors[b.assignedTo]?.available||b.assignedTo==='Principal','Staff member unavailable',409)
+   ensure(db.counsellors[b.assignedTo]?.available,'Staff member unavailable',409)
    e.assignedTo=b.assignedTo;e.status='assigned';e.firstResponseAt??=at;audit('Assigned to '+b.assignedTo)
   }else if(op==='escalations-accept'){
    ensure(e.status==='assigned'&&e.assignedTo===b.staffName,'Only the assigned counsellor can accept this request',403)
