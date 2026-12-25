@@ -4,6 +4,6 @@ test('ROI formulas: recovered, additional, revenue, contribution, net and break-
 test('capacity caps incremental admissions and revenue',()=>{const r=calculateROI({...base,capacity:1});assert.equal(r.additional,1);assert.equal(r.annualRevenue,40000)});
 test('zero inputs safely produce zero metrics and undefined ROI',()=>{const r=calculateROI(Object.fromEntries(Object.keys(base).map(k=>[k,0])));assert.equal(r.recovered,0);assert.equal(r.additional,0);assert.equal(r.netMonthly,0);assert.equal(r.roi,null);assert.equal(r.breakEvenMonths,null)});
 test('zero working hours avoids division by zero',()=>assert.equal(calculateROI({...base,workHours:0}).staffCapacityValue,0));
-test('zero AI cost ROI defined when setup amortization exists; no recovered benefit is negative',()=>{const r=calculateROI({...base,cost:0,setup:0});assert.equal(r.roi,null);assert.equal(r.totalOperatingCost,0)});
+test('zero cost and zero benefit returns safe undefined ROI',()=>{const r=calculateROI({...base,cost:0,setup:0,conversion:0});assert.equal(r.roi,null);assert.equal(r.totalOperatingCost,0);assert.equal(r.netMonthly,0)});
 test('rejects negative, NaN and over-range assumptions',()=>{assert.throws(()=>calculateROI({...base,enquiries:-1}));assert.throws(()=>calculateROI({...base,fee:Infinity}));assert.throws(()=>calculateROI({...base,margin:101}))});
 test('no staff salary value added to net benefit',()=>{const a=calculateROI(base),b=calculateROI({...base,salary:90000});assert.equal(a.netMonthly,b.netMonthly);assert.notEqual(a.staffCapacityValue,b.staffCapacityValue)});
