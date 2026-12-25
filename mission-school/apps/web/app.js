@@ -501,3 +501,4 @@ function renderEscalations(){
 function timingLabel(e,el,response){el.textContent='Response time: '+response;return el.textContent}
 $('escalationsNav').onclick=()=>{$('escalationsPanel').hidden=false;renderEscalations();$('escalationsPanel').scrollIntoView({block:'start'})}
 $('escalationsRefresh').onclick=task(async()=>{await refresh();renderEscalations()})
+$('escalationsRetry').onclick=task(async()=>{const result=await escalationApi('retry',{});await refresh();renderEscalations();$('notice').textContent='CRM retry finished · '+(result.count||0)+' records processed. External notifications remain disabled.'})
