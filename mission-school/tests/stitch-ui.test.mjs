@@ -27,9 +27,12 @@ test('Stitch screens retain reception, booking, staff navigation and explicit AI
  ctx.speechSynthesis={speak(u){spoken.push({text:u.text,rate:u.rate,lang:u.lang});u.onend?.()},cancel(){},getVoices(){return [{name:'Swara',lang:'hi-IN'}]}};ctx.window.speechSynthesis=ctx.speechSynthesis
  const beforeVoice=requests.filter(x=>x.url.endsWith('/chat')).length
  await dom.get('mic').click();assert.match(dom.get('notice').textContent,/सहमति/);assert.equal(activeSpeech,undefined)
+ assert.equal(dom.get('micConsentPanel').hidden,false)
  dom.get('voiceConsent').checked=true
  await dom.get('mic').click()
  const speech=activeSpeech
+ assert.equal(dom.get('micLabel').textContent,'बात खत्म करें')
+ assert.equal(dom.get('mic').attrs['aria-pressed'],'true')
  const result=(text,final,confidence=.9)=>Object.assign([{transcript:text,confidence}],{isFinal:final})
  speech.onresult({results:[result('अधूरा',false)]})
  assert.equal(requests.filter(x=>x.url.endsWith('/chat')).length,beforeVoice)
@@ -38,6 +41,7 @@ test('Stitch screens retain reception, booking, staff navigation and explicit AI
  await new Promise(r=>setImmediate(r))
  assert.equal(requests.filter(x=>x.url.endsWith('/chat')).length,beforeVoice+1)
  assert.equal(stops,1);assert.equal(spoken.length,1);assert.equal(spoken[0].lang,'hi-IN')
+ assert.equal(dom.get('micLabel').textContent,'आरोही से बात करें')
  dom.get('speechRate').value='0.8';dom.get('repeat').click();assert.equal(spoken.at(-1).rate,0.8)
  const spokenCount=spoken.length;dom.get('mute').click();dom.get('repeat').click();assert.equal(spoken.length,spokenCount);dom.get('mute').click()
 
@@ -47,6 +51,12 @@ test('Stitch screens retain reception, booking, staff navigation and explicit AI
  assert.equal(requests.filter(x=>x.url.endsWith('/chat')).length,beforeVoice+1)
  assert.match(dom.get('notice').textContent,/आवाज़ साफ़ नहीं मिली/);assert.equal(spoken.length,spokenCount)
 
+ // Explicitly ending an active mic returns to the idle CTA without a request.
+ const beforeEnd=requests.filter(x=>x.url.endsWith('/chat')).length
+ await dom.get('mic').click();assert.equal(dom.get('micLabel').textContent,'बात खत्म करें')
+ await dom.get('mic').click();assert.equal(dom.get('micLabel').textContent,'आरोही से बात करें')
+ assert.match(dom.get('voiceStatus').textContent,/Stopped/)
+ assert.equal(requests.filter(x=>x.url.endsWith('/chat')).length,beforeEnd)
  dom.get('ai').checked=true;await dom.get('home').click();await new Promise(r=>setImmediate(r));assert.equal(dom.get('ai').checked,true)
  mode='visit';dom.get('question').value='School visit';await dom.get('chat').onsubmit({preventDefault(){}})
  assert.equal(dom.get('reception').hidden,false);assert.equal(dom.get('chatAction').hidden,false);await dom.get('chatAction').click();assert.equal(dom.get('booking').hidden,false);assert.equal(dom.get('intent').value,'visit');assert.equal(dom.get('times').hidden,false)
