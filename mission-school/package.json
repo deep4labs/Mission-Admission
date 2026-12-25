@@ -1,1 +1,18 @@
-{"name":"agyan360-mission-school","private":true,"type":"module","engines":{"node":">=24"},"scripts":{"start":"node apps/api/server.mjs","test":"node --test tests/*.test.mjs","test:postgres":"node --test tests/postgres.local.mjs","check":"node --check apps/web/app.js && node --check apps/api/server.mjs","verify:google":"node integrations/verify-render-google.mjs"},"dependencies":{"postgres":"3.4.7"}}
+{
+  "name": "agyan360-mission-school",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node apps/api/server.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "test:postgres": "node --test tests/postgres.local.mjs",
+    "check": "node --check apps/web/app.js && node --check apps/web/performance.js && node --check apps/web/analytics-core.mjs && node --check apps/api/performance.mjs && node --check apps/api/server.mjs",
+    "verify:google": "node integrations/verify-render-google.mjs"
+  },
+  "dependencies": {
+    "postgres": "3.4.7"
+  }
+}
