@@ -444,3 +444,56 @@ $('faqDisable').onclick=task(()=>knowledgeSave('disable',{id:faqSelected,version
 
 // Accessible compact navigation for Android/mobile layouts.
 const mobileToggle=document.getElementById('mobileNavToggle'),mainNav=document.getElementById('mainNav');if(mobileToggle&&mainNav&&typeof mobileToggle.addEventListener==='function'&&typeof mainNav.addEventListener==='function'){mobileToggle.addEventListener('click',()=>{const open=mainNav.classList.toggle('mobile-nav-open');mobileToggle.setAttribute('aria-expanded',String(open));mobileToggle.textContent=open?'✕ Close':'☰ Menu'});mainNav.addEventListener('click',e=>{if(e.target.closest('button')){mainNav.classList.remove('mobile-nav-open');mobileToggle.setAttribute('aria-expanded','false');mobileToggle.textContent='☰ Menu'}})}
+
+// Secure staff-only human escalation inbox. Every mutation uses the existing staff bearer token.
+function escalationApi(op,data={}){return api(op,data)}
+function renderEscalations(){
+ if(!reportData)return
+ const list=reportData.escalations||[],available=reportData.counsellors||{}
+ $('escalationAvailability').replaceChildren()
+ for(const name of ['Anita','Ravi','Principal']){
+  const wrap=document.createElement('label');wrap.className='consent'
+  const check=document.createElement('input');check.type='checkbox';check.checked=!!available[name]?.available;check.setAttribute('aria-label',name+' available')
+  check.onchange=task(async()=>{await escalationApi('counsellor-availability',{staffName:name,available:check.checked});await refresh()})
+  const text=document.createElement('span');text.textContent=name+' · '+(available[name]?.status||'Unknown')
+  wrap.append(check,text);$('escalationAvailability').append(wrap)
+ }
+ $('escalationSummary').replaceChildren()
+ for(const [label,value] of [['Open requests',list.filter(e=>e.status!=='resolved').length],['Urgent',list.filter(e=>e.priority==='Urgent'&&e.status!=='resolved').length],['Pending',list.filter(e=>e.status==='pending').length],['Resolved',list.filter(e=>e.status==='resolved').length]]){
+  const card=document.createElement('div');card.className='performance-stat';const strong=document.createElement('strong');strong.textContent=value;const span=document.createElement('span');span.textContent=label;card.append(strong,span);$('escalationSummary').append(card)
+ }
+ $('escalationInbox').replaceChildren()
+ for(const e of [...list].sort((a,b)=>({Urgent:0,High:1,Normal:2,Low:3}[a.priority]??4)-({Urgent:0,High:1,Normal:2,Low:3}[b.priority]??4)||Date.parse(a.createdAt)-Date.parse(b.createdAt))){
+  const lead=reportData.leads.find(l=>l.id===e.leadId),card=document.createElement('article');card.className='escalation-card'
+  const title=document.createElement('h3');title.textContent=(lead?.parent_name||'Fictional guardian')+' · '+e.requestType.replaceAll('-',' ')
+  const meta=document.createElement('p');meta.textContent='Lead '+e.leadId.slice(0,8)+' · '+(lead?.grade_interest||'Grade n/a')+' · '+e.status+' · '+e.priority+' priority'
+  const summary=document.createElement('p');summary.textContent='Conversation summary: '+e.summary+' (No transcript stored in escalation record.)'
+  const timing=document.createElement('p');const response=e.firstResponseAt?Math.max(0,Math.round((Date.parse(e.firstResponseAt)-Date.parse(e.createdAt))/60000))+' min to first staff response':'Waiting '+Math.max(0,Math.round((Date.now()-Date.parse(e.createdAt))/60000))+' min for first response';timing.textContent=timingLabel(e,timing,response)
+  const callback=document.createElement('p');callback.textContent=e.callbackAt?'Callback requested for '+localTime(e.callbackAt)+' · scheduled only, not placed':'No callback time requested'
+  card.append(title,meta,summary,timing,callback)
+  if(e.status!=='resolved'){
+   const actions=document.createElement('div');actions.className='actions'
+   const staff=document.createElement('select');staff.setAttribute('aria-label','Assign staff for escalation '+e.id.slice(0,8));for(const name of ['Anita','Ravi','Principal'])staff.append(new Option(name,name));staff.value=e.assignedTo||'Anita'
+   const assign=document.createElement('button');assign.type='button';assign.textContent='Assign';assign.onclick=task(async()=>{await escalationApi('escalations-assign',{escalationId:e.id,assignedTo:staff.value,staffName:'Staff'});await refresh();renderEscalations()})
+   actions.append(staff,assign)
+   if(e.status==='assigned'){
+    const accept=document.createElement('button');accept.type='button';accept.textContent='Accept as '+e.assignedTo;accept.onclick=task(async()=>{await escalationApi('escalations-accept',{escalationId:e.id,staffName:e.assignedTo});await refresh();renderEscalations()});actions.append(accept)
+   }
+   const priority=document.createElement('select');priority.setAttribute('aria-label','Escalation priority');for(const p of ['Low','Normal','High','Urgent'])priority.append(new Option(p,p));priority.value=e.priority;priority.onchange=task(async()=>{await escalationApi('escalations-priority',{escalationId:e.id,priority:priority.value});await refresh();renderEscalations()});actions.append(priority)
+   const note=document.createElement('textarea');note.rows=2;note.maxLength=500;note.placeholder='Staff-only note (synthetic details only)';note.setAttribute('aria-label','Staff note for escalation')
+   const addNote=document.createElement('button');addNote.type='button';addNote.textContent='Add staff note';addNote.onclick=task(async()=>{if(note.value.trim().length<2)throw Error('Enter a short staff note');await escalationApi('escalations-note',{escalationId:e.id,note:note.value,staffName:'Staff'});await refresh();renderEscalations()})
+   const resolution=document.createElement('textarea');resolution.rows=2;resolution.maxLength=500;resolution.placeholder='Resolution note (required to close)';resolution.setAttribute('aria-label','Escalation resolution note')
+   const resolve=document.createElement('button');resolve.type='button';resolve.textContent='Mark resolved';resolve.onclick=task(async()=>{if(resolution.value.trim().length<3)throw Error('Add a resolution note first');await escalationApi('escalations-resolve',{escalationId:e.id,resolution:resolution.value,staffName:'Staff'});await refresh();renderEscalations()})
+   actions.append(note,addNote,resolution,resolve);card.append(actions)
+  }
+  const notes=document.createElement('details'),notesSummary=document.createElement('summary');notesSummary.textContent='Staff notes & escalation history';notes.append(notesSummary)
+  const noteList=document.createElement('ul');for(const n of e.notes||[]){const item=document.createElement('li');item.textContent=localTime(n.at)+' · '+n.staff+': '+n.note;noteList.append(item)}notes.append(noteList)
+  const history=document.createElement('ol');for(const h of e.history||[]){const item=document.createElement('li');item.textContent=localTime(h.at)+' · '+h.action+' · '+h.status;history.append(item)}notes.append(history);card.append(notes)
+  if(reportData.errors?.some(err=>err.id===e.leadId)){const pending=document.createElement('p');pending.className='delivery-warning';pending.textContent='CRM mirror sync pending; the internal escalation request is saved. Retry sync from the existing CRM queue.';card.append(pending)}
+  $('escalationInbox').append(card)
+ }
+ $('escalationEmpty').hidden=list.length>0
+}
+function timingLabel(e,el,response){el.textContent='Response time: '+response;return el.textContent}
+$('escalationsNav').onclick=()=>{$('escalationsPanel').hidden=false;renderEscalations();$('escalationsPanel').scrollIntoView({block:'start'})}
+$('escalationsRefresh').onclick=task(async()=>{await refresh();renderEscalations()})
