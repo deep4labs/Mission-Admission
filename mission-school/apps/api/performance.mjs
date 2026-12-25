@@ -29,11 +29,17 @@ export function performanceCounters({clock=Date.now,maxScopes=500,maxSessions=25
    for(const topic of gaps)m.topics[topic]=(m.topics[topic]||0)+1
    const ms=Math.max(0,Math.min(30000,Math.round(latency)||0));m.latencySum+=ms;m.latencyMax=Math.max(m.latencyMax,ms)
   },
-  recordSignal(scope,session,signal){\n   if(!scope||!session||!['voice_recognition_failure','guardian_marked_misunderstood','human_escalation_request'].includes(signal))return\n   const w=get(scope,true);if(!w.sessions.has(session)){if(w.sessions.size>=maxSessions)w.sessions.delete(w.sessions.keys().next().value);w.sessions.set(session,zero())}\n   const m=w.sessions.get(session);m.signals[signal]=(m.signals[signal]||0)+1\n  },\n  erase(scope,session){get(scope)?.sessions.delete(session)},
+  recordSignal(scope,session,signal){
+   if(!scope||!session||!['voice_recognition_failure','guardian_marked_misunderstood','human_escalation_request'].includes(signal))return
+   const w=get(scope,true);if(!w.sessions.has(session)){if(w.sessions.size>=maxSessions)w.sessions.delete(w.sessions.keys().next().value);w.sessions.set(session,zero())}
+   const m=w.sessions.get(session);m.signals[signal]=(m.signals[signal]||0)+1
+  },
+  erase(scope,session){get(scope)?.sessions.delete(session)},
   view(scope,current){
    const w=get(scope),m=zero()
    for(const d of w?.sessions.values()||[]){
-    for(const k of ['turns','unanswered','repeated','gaps','latencySum'])m[k]+=d[k]\n    for(const [signal,n] of Object.entries(d.signals||{}))m.signals[signal]=(m.signals[signal]||0)+n
+    for(const k of ['turns','unanswered','repeated','gaps','latencySum'])m[k]+=d[k]
+    for(const [signal,n] of Object.entries(d.signals||{}))m.signals[signal]=(m.signals[signal]||0)+n
     m.latencyMax=Math.max(m.latencyMax,d.latencyMax)
     for(const [topic,n] of Object.entries(d.topics))m.topics[topic]=(m.topics[topic]||0)+n
    }
