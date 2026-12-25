@@ -10,7 +10,7 @@ const variants={
  en:{hello:'Hello! Of course—how can I help?',thanks:'You’re welcome.',wellbeing:'I’m doing well, thank you. What can I help you with?',stop:'Of course. I’ll stop here.',complaint:'I’m sorry that happened. If you’d like, I can help you find the complaint or staff-support option.',money:'I understand that affordability matters. I can’t promise a discount or instalment plan without confirmation. Would you like to ask the school about total cost or possible assistance?',clarify:'I want to understand what you need. Are you looking for information, help with a problem, or a person to speak with?',correct:'Got it—I’ll correct my understanding and continue from there.',objection:'That’s completely fine. No pressure; you can just explore information.',hesitation:'Take your time. I’m listening.',handoff:'An authorized school staff member should confirm this. I can offer a human handoff.'}}
 const rx={
  stop:/\b(stop|cancel|leave it|forget it|no more|don't continue|do not continue|not interested|bye|goodbye|unsubscribe)\b|रोक|बंद करो|नहीं चाहिए|रहने दो|मत करो|बस करो|जाने दो|अभी नहीं/u,
- hello:/^(hi+|hello+|hey+|namaste|namaskar|नमस्ते|नमस्कार|हाय|हैलो|सुप्रभात|good morning|good evening)$/u,
+ hello:/^(hii+|hlo+|hi+|helo+|hello+|hey+|namaste|namste|namsate|namaskar|नमस्ते|नमस्कार|हाय|हैलो|सुप्रभात|good morning|good evening)$/u,
  thanks:/\b(thanks|thank you|thx|shukriya|dhanyavaad)\b|शुक्रिया|धन्यवाद/u,
  wellbeing:/\b(how are you|how r u|how's it going|kaisi ho|kaise ho|kya haal)\b|कैसी हो|कैसे हो|क्या हाल/u,
  complaint:/\b(complaint|complain|bad experience|upset|angry|rude|problem|issue|unhappy|disappointed)\b|शिकायत|परेशान|गुस्सा|नाराज़|नाराज|समस्या|दिक्कत|बुरा अनुभव/u,
