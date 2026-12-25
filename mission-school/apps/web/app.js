@@ -90,6 +90,9 @@ function step(index){
 function booking(intent){
  $('intent').value=intent
  $('intent').onchange()
+ if(intent==='counsellor')$('escalationType').value='human'
+ if(intent==='complaint')$('escalationType').value='urgent-complaint'
+ $('escalationType').onchange()
  showScreen('booking')
  step(0)
  window.scrollTo({top:0})
@@ -252,6 +255,7 @@ $('intent').onchange=()=>{$('times').hidden=$('intent').value!=='visit';$('compl
 $('escalationType').onchange=()=>{const selected=$('escalationType').value;$('callbackFields').hidden=selected!=='callback';$('escalationConsentWrap').hidden=!selected;$('escalationConsent').checked=false}
 $('lead').onsubmit=task(async()=>{
  const data=Object.fromEntries(['parent','grade','language','session','intent','channel'].map(k=>[k,$(k).value]))
+ if($('escalationType').value==='urgent-complaint'){data.intent='complaint';data.complaintCategory=$('complaintCategory').value}
  data.fail=$('fail').checked
  if(data.intent==='complaint')data.complaintCategory=$('complaintCategory').value
  const slot=$('slot').value
