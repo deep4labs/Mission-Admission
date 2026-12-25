@@ -202,7 +202,12 @@ $('chatAction').onclick=()=>{if(pendingAction)booking(pendingAction)}
 $('stop').onclick=()=>{voiceVersion++;stopListening();speech()?.cancel();setVoice('ready')}
 $('mute').onclick=()=>{muted=!muted;$('mute').setAttribute('aria-pressed',String(muted));$('mute').textContent=muted?'आवाज़ चालू करें':'आवाज़ बंद करें';if(muted)$('stop').click()}
 $('repeat').onclick=()=>{if(lastSpoken&&!busy)speak(lastSpoken)}
-$('voiceConsent').onchange=()=>{if(!$('voiceConsent').checked){$('continuousConsent').checked=false;$('stop').click()}voiceDiagnostics()};\n$('continuousConsent').onchange=()=>{if($('continuousConsent').checked&&!$('voiceConsent').checked){$('continuousConsent').checked=false;$('notice').textContent='पहले माइक की अनुमति दें।';return}if(!$('continuousConsent').checked)$('stop').click();voiceDiagnostics()};\n$('resumeVoice').onclick=task(()=>listen(false));\n$('voiceDiagRefresh').onclick=voiceDiagnostics;\nwindow.addEventListener('online',()=>{$('voiceDiagNetwork').textContent='Online — retry speech if needed';$('notice').textContent='Network restored. You can retry voice or use text.'});\nwindow.addEventListener('offline',()=>{$('voiceDiagNetwork').textContent='Offline — speech recognition may fail';$('notice').textContent='Network unavailable. Typed demo questions remain available.'});\nif(speech()?.addEventListener)speech().addEventListener('voiceschanged',voiceDiagnostics);
+$('voiceConsent').onchange=()=>{if(!$('voiceConsent').checked){$('continuousConsent').checked=false;$('stop').click()}voiceDiagnostics()};
+$('continuousConsent').onchange=()=>{if($('continuousConsent').checked&&!$('voiceConsent').checked){$('continuousConsent').checked=false;$('notice').textContent='पहले माइक की अनुमति दें।';return}if(!$('continuousConsent').checked)$('stop').click();voiceDiagnostics()};
+$('resumeVoice').onclick=task(()=>listen(false));
+$('voiceDiagRefresh').onclick=voiceDiagnostics;
+window.addEventListener('online',()=>{$('voiceDiagNetwork').textContent='Online — retry speech if needed';$('notice').textContent='Network restored. You can retry voice or use text.'});
+window.addEventListener('offline',()=>{$('voiceDiagNetwork').textContent='Offline — speech recognition may fail';$('notice').textContent='Network unavailable. Typed demo questions remain available.'});\nif(speech()?.addEventListener)speech().addEventListener('voiceschanged',voiceDiagnostics);
 
 function listen(probe=false){
  const R=window.SpeechRecognition||window.webkitSpeechRecognition
