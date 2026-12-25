@@ -50,7 +50,8 @@ export function receptionTurn(history,lang,prior={}){
  // interprets guardian intent without fabricating school facts or storing raw PII.
  const humanReply=conversationalReply(history,lang,state)
  if(humanReply&&humanReply.kind==='stop')return say('stop',humanReply.reply)
- if(humanReply&&['complaint','empathy','objection','hesitation','handoff','social','greeting','clarify'].includes(humanReply.kind))
+ if(humanReply&&humanReply.kind==='handoff')return say('support',humanReply.reply,[], 'counsellor')
+ if(humanReply&&['complaint','empathy','objection','hesitation','social','greeting','clarify'].includes(humanReply.kind))
   return say(humanReply.kind,humanReply.reply,[],humanReply.kind==='complaint'?'complaint':humanReply.needsHuman?'counsellor':null)
  if(!frame.cancelled&&!frame.urgent){
   if(acts.closing&&old.kind!=='social')return say('social',t('धन्यवाद! फिर बात करेंगे। आपका दिन शुभ हो।','Shukriya! Phir baat karenge. Aapka din shubh ho.','Thank you! Speak again whenever you need. Have a good day.'))
