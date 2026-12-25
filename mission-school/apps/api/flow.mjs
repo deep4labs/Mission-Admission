@@ -95,7 +95,7 @@ export function apply(db,op,b,now=Date.now()){
   const existing=db.escalations.find(e=>e.leadId===lead.id&&e.status!=='resolved'&&e.requestType===b.requestType)
   if(existing)return {id:existing.id,status:existing.status,duplicate:true,createdAt:existing.createdAt}
   const priority=b.requestType==='urgent-complaint'?'Urgent':b.requestType==='principal-meeting'?'High':'Normal'
-  const e={id:crypto.randomUUID(),leadId:lead.id,session_id:lead.session_id,requestType:b.requestType,priority,status:'pending',assignedTo:null,acceptedAt:null,resolvedAt:null,callbackAt:callbackAt?new Date(callbackAt).toISOString():null,summary:(lead.summary||'Admission enquiry')+' · '+b.requestType,notes:[],history:[{at,action:'Requested by guardian',status:'pending'}],createdAt:at,updatedAt:at,firstResponseAt:null}
+  const e={id:crypto.randomUUID(),leadId:lead.id,session_id:lead.session_id,requestType:b.requestType,priority,status:'pending',assignedTo:null,acceptedAt:null,resolvedAt:null,callbackAt:callbackAt?new Date(callbackAt).toISOString():null,consentAt:at,retentionUntil:new Date(Date.parse(lead.created_at)+30*86400000).toISOString(),summary:(lead.summary||'Admission enquiry')+' · '+b.requestType,notes:[],history:[{at,action:'Requested by guardian',status:'pending'}],createdAt:at,updatedAt:at,firstResponseAt:null}
   db.escalations.push(e);event(lead,'Human assistance requested · '+b.requestType)
   return {id:e.id,status:e.status,createdAt:e.createdAt,callbackAt:e.callbackAt}
  }
@@ -117,10 +117,10 @@ export function apply(db,op,b,now=Date.now()){
    e.status='accepted';e.acceptedAt=at;e.firstResponseAt??=at;audit('Accepted by '+b.staffName)
   }else if(op==='escalations-resolve'){
    ensure(['assigned','accepted','pending'].includes(e.status),'Escalation cannot be resolved from this status',409)
-   ensure(typeof b.resolution==='string'&&b.resolution.trim().length>=3&&b.resolution.length<=500,'Add a short resolution note')
+   ensure(typeof b.resolution==='string'&&b.resolution.trim().length>=3&&b.resolution.length<=500&&!/@|(?:\\d[ .-]*){7}/.test(b.resolution),'Add a short resolution note without contact details')
    e.status='resolved';e.resolvedAt=at;e.resolution=b.resolution.trim();audit('Resolved')
   }else if(op==='escalations-note'){
-   ensure(typeof b.note==='string'&&b.note.trim().length>=2&&b.note.length<=500,'Staff note must be 2–500 characters')
+   ensure(typeof b.note==='string'&&b.note.trim().length>=2&&b.note.length<=500&&!/@|(?:\\d[ .-]*){7}/.test(b.note),'Staff note must be 2–500 characters and contain no contact details')
    e.notes.push({at,staff:b.staffName||'Staff',note:b.note.trim()});if(e.notes.length>50)e.notes=e.notes.slice(-50);audit('Staff note added')
   }else if(op==='escalations-priority'){
    ensure(['Low','Normal','High','Urgent'].includes(b.priority),'Invalid priority')
