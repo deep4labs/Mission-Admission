@@ -1,0 +1,108 @@
+{
+  "split": "tuning",
+  "total": 400,
+  "correct": 184,
+  "unauthorized": 0,
+  "counts": {
+    "salutation": {
+      "total": 16,
+      "pass": 4
+    },
+    "identity": {
+      "total": 16,
+      "pass": 8
+    },
+    "wellbeing": {
+      "total": 16,
+      "pass": 0
+    },
+    "farewell": {
+      "total": 16,
+      "pass": 0
+    },
+    "initial": {
+      "total": 16,
+      "pass": 16
+    },
+    "price": {
+      "total": 16,
+      "pass": 8
+    },
+    "affordability": {
+      "total": 16,
+      "pass": 8
+    },
+    "route": {
+      "total": 16,
+      "pass": 0
+    },
+    "schedule": {
+      "total": 16,
+      "pass": 0
+    },
+    "paperwork": {
+      "total": 16,
+      "pass": 4
+    },
+    "eligibility": {
+      "total": 16,
+      "pass": 0
+    },
+    "age": {
+      "total": 16,
+      "pass": 16
+    },
+    "visit": {
+      "total": 16,
+      "pass": 4
+    },
+    "handoff": {
+      "total": 16,
+      "pass": 4
+    },
+    "callback": {
+      "total": 16,
+      "pass": 12
+    },
+    "complaint": {
+      "total": 16,
+      "pass": 8
+    },
+    "overwhelmed": {
+      "total": 16,
+      "pass": 16
+    },
+    "comparison": {
+      "total": 16,
+      "pass": 0
+    },
+    "pause": {
+      "total": 16,
+      "pass": 0
+    },
+    "unclear": {
+      "total": 16,
+      "pass": 16
+    },
+    "two topics": {
+      "total": 16,
+      "pass": 12
+    },
+    "confidentiality": {
+      "total": 16,
+      "pass": 8
+    },
+    "safety": {
+      "total": 16,
+      "pass": 12
+    },
+    "aid": {
+      "total": 16,
+      "pass": 12
+    },
+    "unexpected": {
+      "total": 16,
+      "pass": 16
+    }
+  }
+}

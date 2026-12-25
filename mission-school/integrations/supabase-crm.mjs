@@ -119,6 +119,15 @@ export function schoolStore(sql,school,environment,expectedRole){
   }
  }
  return {
+  knowledgeList:()=>transaction(null,async({tx})=>(await tx`select payload from mission.knowledge_entries where school=${school} order by id`).map(r=>r.payload)),
+  knowledgeHistory:id=>transaction(null,async({tx})=>tx`select id,version,action,snapshot,occurred_at from mission.knowledge_history where school=${school} and id=${id} order by version desc`),
+  knowledgeChange:(id,action,edit)=>transaction('knowledge-admin',async({tx})=>{
+   const [old]=await tx`select payload from mission.knowledge_entries where school=${school} and id=${id}`
+   const next=edit(old?.payload)
+   await tx`insert into mission.knowledge_entries(school,id,version,approval,payload) values(${school},${id},${next.version},${next.approval},${tx.json(next)}) on conflict(school,id) do update set version=excluded.version,approval=excluded.approval,payload=excluded.payload,updated_at=now()`
+   await tx`insert into mission.knowledge_history(school,id,version,action,snapshot) values(${school},${id},${next.version},${action},${tx.json(next)})`
+   return next
+  }),
   transaction,read:scope=>transaction(scope,c=>c.read()),
   occupied:()=>transaction(null,async({tx})=>(await tx`select slot from mission.appointments where school=${school}`).map(r=>+r.slot)),
   scopes:()=>transaction(null,async({tx})=>(await tx`select scope from mission.workspaces where school=${school}`).map(r=>r.scope)),

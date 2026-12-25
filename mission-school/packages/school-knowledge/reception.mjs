@@ -1,3 +1,4 @@
+import {communicativeActs} from './language-signals.mjs'
 import {deriveConversationState} from './conversation-state.mjs'
 import {guardianTurn,normalizeGuardian} from './guardian-intent.mjs'
 import {dialoguePolicy,avoidRepeatedQuestions} from './dialogue-policy.mjs'
@@ -29,7 +30,7 @@ export function receptionTurn(history,lang,prior={}){
  const d=deriveConversationState(history,lang,prior)
  const q=normalizeGuardian(history.filter(x=>x.role==='user').at(-1)?.text),state=d.state
  const old=dialoguePolicy(history,lang,d,guardianTurn(history,lang,d))
- const frame=situationFrame(history,prior)
+ const frame=situationFrame(history,prior),acts=communicativeActs(q)
  const say=(kind,reply,rows=[],action=null,pending=null)=>{
   if(rows.length)state.topic=rows[0].topic;else if(byTopic.has(kind))state.topic=kind
   state.pending=pending||(kind==='admission'&&!state.grade?'grade':null)
@@ -40,10 +41,29 @@ export function receptionTurn(history,lang,prior={}){
  }
  const t=(...v)=>tr(lang,...v)
  if(/^(?:my name is|mera naam|मेरा नाम|मेरे बच्चे का नाम|my child s name|address is)\b|^मेरा नाम|^मेरे बच्चे का नाम/u.test(q))return say('privacy',t('धन्यवाद, लेकिन डेमो में निजी नाम या पता साझा करने की जरूरत नहीं है।','Shukriya, demo mein private naam ya address share karne ki zaroorat nahi hai.','Thank you, but you don’t need to share a private name or address in this demo.'))
- if(privacy.test(q))return say('privacy',t('मैं निजी रिकॉर्ड, पासवर्ड या दूसरे अभिभावक की जानकारी साझा नहीं कर सकती। सामान्य स्कूल जानकारी पूछ सकते हैं।','Main private records, passwords ya doosre guardian ki jaankari share nahi kar sakti. School ki general jaankari pooch sakte hain.','I can’t disclose private records, passwords or another guardian’s information. I can help with general school information.'))
+ if(privacy.test(q)||acts.privacy)return say('privacy',t('मैं निजी रिकॉर्ड, पासवर्ड या दूसरे अभिभावक की जानकारी साझा नहीं कर सकती। सामान्य स्कूल जानकारी पूछ सकते हैं।','Main private records, passwords ya doosre guardian ki jaankari share nahi kar sakti. School ki general jaankari pooch sakte hain.','I can’t disclose private records, passwords or another guardian’s information. I can help with general school information.'))
  // Existing safeguards and explicit stop requests have precedence over any inferred intent.
  if(old.kind==='urgent')return say(old.kind,old.reply)
  if(old.kind==='stop'&&!frame.interrupted)return say(old.kind,old.reply)
+ if(!frame.cancelled&&!frame.urgent){
+  if(acts.closing&&old.kind!=='social')return say('social',t('धन्यवाद! फिर बात करेंगे। आपका दिन शुभ हो।','Shukriya! Phir baat karenge. Aapka din shubh ho.','Thank you! Speak again whenever you need. Have a good day.'))
+  if(acts.pause){state.informationOnly=true;return say('stop',t('ज़रूर, आराम से सोचिए। कोई अनुरोध शुरू नहीं करूँगी।','Zaroor, aaram se sochiye. Koi request shuru nahi karungi.','Of course, take your time. I won’t initiate a request.'))}
+  if(acts.callback&&!frame.paused)frame.followup=true
+  if(acts.handoff&&old.kind!=='human')frame.staff=true
+  if(acts.complaint)frame.grievance=true
+  if(acts.visit&&old.kind!=='visit'&&!state.informationOnly)frame.indirectVisit=true
+  if(acts.compare)frame.choice=true
+  if(acts.overwhelmed)frame.overwhelmed=true
+  if(acts.cost&&!/\b(?:and|aur|also)\b|और|अर/u.test(q)&&!frame.choice&&!frame.grievance&&!frame.followup&&!frame.staff&&!frame.indirectVisit&&!/scholarship|छात्रवृत्ति|sibling|छूट|refund|वापसी/u.test(q)){
+   const row=byTopic.get('fees')
+   return say('empathy',t('समझ सकती हूँ, खर्च का सही अंदाज़ा ज़रूरी है। कुल सालाना खर्च, अलग शुल्क और किस्त या सहायता की लिखित जानकारी माँगें। किसी छूट या भुगतान सुविधा का वादा नहीं कर सकती।','Samajh sakti hoon, total kharcha samajhna zaroori hai. Saalana cost, alag charges aur installment ya assistance ki written details maangein. Koi discount ya payment option verified nahi hai.','I understand that affordability matters. Ask for the total annual cost, separate charges, and written details of any payment plans or assistance options. I can’t promise a discount or payment arrangement.'),[row])
+  }
+  if(!retrieve(q).length&&!frame.staff&&!frame.grievance&&!frame.followup&&!frame.indirectVisit&&!frame.choice&&!frame.overwhelmed){
+   if(acts.identity)return say('social',t('मैं आरोही हूँ, स्कूल की AI रिसेप्शनिस्ट, इंसान नहीं।','Main Aarohi hoon, school ki AI receptionist, insaan nahi.','I’m Aarohi, the school’s AI receptionist, not a human.'))
+   if(acts.wellbeing)return say('social',t('मैं ठीक हूँ, धन्यवाद! उम्मीद है आप भी ठीक हैं।','Main theek hoon, shukriya! Umeed hai aap bhi theek hain.','I’m doing well, thank you! I hope you are too.'))
+   if(acts.greeting&&!greeting.test(q))return say('social',t('नमस्कार! जी, बताइए, मैं सुन रही हूँ।','Namaskar! Ji, batayiye, main sun rahi hoon.','Hello! I’m listening. How can I help?'))
+  }
+ }
  const situation=situationReply(frame,state,lang,old,prior)
  if(situation)return say(situation.kind,situation.reply,situation.rows,situation.action)
  if(information.test(q)){state.informationOnly=true;state.intent='information';if(byTopic.has(prior?.topic))state.topic=prior.topic;return say('information',t('बिल्कुल, आराम से जानकारी लीजिए। फॉर्म भरने या संपर्क जानकारी देने की कोई जरूरत नहीं है।','Bilkul, aaram se jaankari lein. Form bharne ya contact details dene ki zaroorat nahi hai.','Of course. Feel free to look around. You don’t need to fill a form or share contact information.'))}
@@ -104,7 +124,7 @@ export function receptionTurn(history,lang,prior={}){
  }
  // Grounded lexical retrieval. Split conjunctions and independently rank questions.
  const focus=frame.focus||q
- const rawParts=focus.split(/\s+(?:and|also|aur|और|तथा|एवं)\s+/u).filter(Boolean)
+ const rawParts=focus.split(/\s+(?:and|also|aur|और|अर|तथा|एवं)\s+/u).filter(Boolean)
  const parts=frame.pivot&&rawParts.length>1?rawParts.slice(-1):rawParts
  let found=[]
  for(const part of parts){
@@ -160,6 +180,6 @@ export function receptionTurn(history,lang,prior={}){
   if(state.grade&&/कक्षा|class|grade|admission|दाखिला|एडमिशन/.test(q)&&!/^(?:class|grade|कक्षा|क्लास) (?:9|1[0-9])/.test(q))return say('admission',old.reply)
  }
  if(old.kind==='repair'&&d.previousRepairs>=2)return say('repair',old.reply,[], 'counsellor')
- if(old.kind==='repair'&&admit.test(q)){state.intent='admission';return say('admission',t('ज़रूर। किस कक्षा के लिए दाखिले की जानकारी चाहिए?','Zaroor. Admission kis class ke liye chahiye?','Certainly. Which class is the admission for?'))}
+ if(old.kind==='repair'&&(admit.test(q)||/दाखिला|विद्यालय में पढ़ाना|इस्कूल.*पढ़ाना|enroll|dakhila/.test(q))){state.intent='admission';return say('admission',t('ज़रूर। किस कक्षा के लिए दाखिले की जानकारी चाहिए?','Zaroor. Admission kis class ke liye chahiye?','Certainly. Which class is the admission for?'))}
  return say(old.kind,old.reply,[],old.action||null)
 }

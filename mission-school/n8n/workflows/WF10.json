@@ -33,7 +33,7 @@
         0
       ],
       "parameters": {
-        "jsCode": "const hex=Number($execution.id).toString(16).padStart(12,'0');return [{json:{request_id:'00000000-0000-4000-8000-'+hex}}]"
+        "jsCode": "const n=String($execution.id);if(!/^\\d+$/.test(n)||BigInt(n)>281474976710655n)throw Error('Invalid execution ID');const hex=BigInt(n).toString(16).padStart(12,'0');return [{json:{request_id:'00000000-0000-4000-8000-'+hex}}]"
       },
       "notes": "Keep the request ID stable on retry",
       "notesInFlow": true

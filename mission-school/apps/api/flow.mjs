@@ -56,7 +56,7 @@ export function apply(db,op,b,now=Date.now()){
  const existing=db.leads.find(l=>l.session_id===b.session_id)
  return {duplicate:true,id:existing.id,slot:existing.slot,owner:existing.assigned_counsellor}
  }
- const l={...candidate,id:crypto.randomUUID(),project:'Mission School',brand:'अGyan360',language:b.language,lead_status:stages[0],source:op==='call'?'Missed call':'Portal',source_branch_or_env:'demo',consent_flag:true,consent_timestamp:at,preferred_contact_channel:b.channel,next_followup_at:b.channel==='none'?null:future(24),assigned_counsellor:null,created_at:at,priority:b.intent==='enquiry'?'Normal':'High',summary:summary(b),intent:b.intent,complaint_category:b.intent==='complaint'?b.complaintCategory:null,next_action:nextAction(b)}
+ const l={...candidate,id:crypto.randomUUID(),project:'Mission School',brand:'अGyan360',language:b.language,lead_status:stages[0],source:op==='call'?'Missed call':'Portal',source_branch_or_env:'demo',consent_flag:true,consent_timestamp:at,preferred_contact_channel:b.channel,next_followup_at:b.channel==='none'?null:future(24),assigned_counsellor:null,created_at:at,priority:b.intent==='enquiry'?'Normal':'High',summary:summary(b),intent:b.intent,complaint_category:b.intent==='complaint'?b.complaintCategory:null,complaint_status:b.intent==='complaint'?'open':null,next_action:nextAction(b)}
  db.leads.push(l);event(l,'Consent recorded');sync(l,b.fail===true)
  return {id:l.id,duplicate:false}
  }
@@ -86,7 +86,7 @@ export function apply(db,op,b,now=Date.now()){
   ensure(grades.includes(b.grade)&&sessions.includes(b.session)&&languages.includes(b.language)&&validateIntent(b),'Invalid correction')
   if(b.parent!==undefined)ensure(b.parent===l.parent_name,'Start a new family to change the sample parent',409)
   l.grade_interest=b.grade;l.academic_session=b.session;l.language=b.language
-  l.intent=b.intent;l.complaint_category=b.intent==='complaint'?b.complaintCategory:null;l.summary=summary(b)
+  l.intent=b.intent;l.complaint_category=b.intent==='complaint'?b.complaintCategory:null;l.complaint_status=b.intent==='complaint'?(l.complaint_status||'open'):null;l.summary=summary(b)
   if(l.lead_status===stages[0])l.next_action=nextAction(b)
   // Do not change identity, storage receipt, creation time, appointment,
   // contact channel, revocation or retention when a grade is corrected.
@@ -104,6 +104,19 @@ export function apply(db,op,b,now=Date.now()){
  ensure(['Anita','Ravi'].includes(b.owner))
  if(l.assigned_counsellor===b.owner)return {id:l.id}
  l.assigned_counsellor=b.owner;l.priority='High';l.next_action='Counsellor review';event(l,'Simulated staff alert · '+b.owner)
+ }else if(op==='schedule-followup'){
+  ensure(l.consent_flag&&l.preferred_contact_channel!=='none'&&!l.optout_at,'Contact consent unavailable',409)
+  const scheduled=Date.parse(b.at)
+  ensure(Number.isFinite(scheduled)&&scheduled>=now&&scheduled<Date.parse(l.created_at)+30*86400000,'Choose a future time within the retention window')
+  ensure(!l.last||scheduled-Date.parse(l.last)>=86400000,'Allow 24 hours between simulated follow-ups',409)
+  l.next_followup_at=new Date(scheduled).toISOString();event(l,'Sample follow-up scheduled')
+ }else if(op==='resolve-complaint'){
+  ensure(l.intent==='complaint','Not a complaint',409)
+  ensure(['open','reviewing','resolved'].includes(b.status),'Choose a complaint status')
+  ensure(l.complaint_status!==b.status,'Complaint status unchanged',409)
+  l.complaint_status=b.status;l.next_action=b.status==='resolved'?'Complaint reviewed (demo)':'Review sample complaint'
+  if(b.status==='resolved')l.next_followup_at=null
+  event(l,'Sample complaint '+b.status)
  }else if(op==='advance'){
  const index=stages.indexOf(l.lead_status)+1
  ensure(stages[index]&&b.stage===stages[index],'Refresh pipeline',409)

@@ -13,15 +13,18 @@ import {google} from '../../integrations/google.mjs'
 import {verifySyntheticLead} from '../../integrations/verify-render-google.mjs'
 import {mirrors,worker,mutate,pending} from './outbox.mjs'
 import {hasN8nImport, importStagingWorkflows} from '../../integrations/n8n-import.mjs'
+import {performanceCounters} from './performance.mjs'
+import {knowledgeAdmin} from './knowledge-admin.mjs'
 import {verifyHindiGemini} from '../../integrations/verify-gemini.mjs'
 const hash=x=>createHash('sha256').update(x).digest()
-const staff=['report','assign','advance','retry','reconcile','due','retention','simulate']
+const staff=['report','assign','advance','retry','reconcile','due','retention','simulate','schedule-followup','resolve-complaint']
 const jobs=['','intake','chat','due','handoff','book','call','retry','report','optout','reconcile']
 export function build(env=process.env,dependencies={}){
  if(env.APP_ENV==='production')throw Error('Production HTTP disabled until staff authentication is approved')
  if(env.MISSION_STORAGE&&env.MISSION_STORAGE!=='postgres')throw Error('Unsupported storage mode')
  const pg=dependencies.database||(env.MISSION_DATABASE_URL?postgresStore(env):null)
  if(env.MISSION_STORAGE==='postgres'&&!pg)throw Error('Missing dedicated database')
+ const knowledge=knowledgeAdmin(pg),metrics=performanceCounters()
  const store=pg||(env.STAGING_DB?staging(env.STAGING_DB):null)
  const file=store?null:env.STATE_FILE
  let db=file&&existsSync(file)?JSON.parse(readFileSync(file)):initial()
@@ -56,6 +59,9 @@ export function build(env=process.env,dependencies={}){
     const result=mutate(record,'retention',{},providers)
     return {write:result.removed||legacy!==record.errors.length}
    })
+   const current=await read(scope)
+   if(current.leads.some(l=>l.consent_flag&&l.preferred_contact_channel!=='none'&&l.next_followup_at&&Date.parse(l.next_followup_at)<=Date.now()))
+    await change(scope,'due',record=>({write:mutate(record,'due',{},providers).count>0}))
    if((await read(scope)).outbox?.some(j=>j.after<=Date.now()))void queue.drain(scope)
   }
  }
@@ -78,8 +84,8 @@ export function build(env=process.env,dependencies={}){
   res.setHeader('Content-Type','image/png')
   return res.end(readFileSync(new URL('../web/aarohi.png',import.meta.url)))
  }
- if(req.method==='GET'&&['/','/app.js','/style.css'].includes(url)){
- res.setHeader('Content-Type',({'/':'text/html','/app.js':'text/javascript','/style.css':'text/css'})[url]+'; charset=utf-8')
+ if(req.method==='GET'&&['/','/app.js','/style.css','/roi.js'].includes(url)){
+ res.setHeader('Content-Type',({'/':'text/html','/app.js':'text/javascript','/roi.js':'text/javascript','/style.css':'text/css'})[url]+'; charset=utf-8')
  return res.end(readFileSync(new URL('../web'+(url==='/'?'/index.html':url),import.meta.url)))
  }
  const ip=req.socket.remoteAddress
@@ -101,11 +107,12 @@ export function build(env=process.env,dependencies={}){
  ensure(req.headers['content-type']?.split(';')[0]==='application/json','JSON required',415)
  const job=/^\/api\/wf\/(0[1-9]|10)$/.exec(url)
  const op=job?jobs[Number(job[1])]:url.slice(5)
- ensure(job||['chat','intake','update','optout','erase','handoff','book',...staff].includes(op),'Unknown route',404)
- const privileged=!!job||staff.includes(op)
+ ensure(job||op.startsWith('knowledge/')||['chat','intake','update','optout','erase','handoff','book',...staff].includes(op),'Unknown route',404)
+ const knowledgeOp=!job&&['knowledge/list','knowledge/history','knowledge/edit','knowledge/approve','knowledge/disable'].includes(op)
+ const privileged=!!job||staff.includes(op)||knowledgeOp
  if(store&&!job)ensure(scope,'Refresh to initialise your demo',401)
- if(privileged&&(!store||job)){
- const secret=job?env.AUTOMATION_TOKEN:env.ADMIN_TOKEN
+ if(privileged&&(!store||job||knowledgeOp)){
+ const secret=job?env.AUTOMATION_TOKEN:knowledgeOp?(env.KNOWLEDGE_ADMIN_TOKEN||env.ADMIN_TOKEN):env.ADMIN_TOKEN
  ensure(secret?.length>=24&&timingSafeEqual(hash(req.headers.authorization||''),hash('Bearer '+secret)),'Access denied',401)
  }
  let size=0;const chunks=[]
@@ -116,26 +123,33 @@ export function build(env=process.env,dependencies={}){
  if(!privileged||['intake','call','optout','book','handoff'].includes(op))ensure(uuid(b.session_id),'Session required')
  else delete b.session_id
  const partition=job?'automation':scope
+ if(knowledgeOp){
+  if(op==='knowledge/list')return out({entries:await knowledge.list(),mode:'synthetic',durable:!!pg})
+  if(op==='knowledge/history')return out({history:await knowledge.history(b.id)})
+  return out({entry:await knowledge.change(op.split('/')[1],b)})
+ }
+ ensure(!op.startsWith('knowledge/'),'Unknown route',404)
  if(op==='report'){
  const current=await read(partition)
  const view=report(current)
  view.errors=[...view.errors,...pending(current)]
- return out({...view,crmRows:Object.keys(current.mirror).length,storage:pg?'PostgreSQL':store?'SQLite':'simulation'})
+ return out({...view,performance:metrics.view(partition,current),crmRows:Object.keys(current.mirror).length,storage:pg?'PostgreSQL':store?'SQLite':'simulation'})
  }
  if(op==='chat'){
  ensure(languages.includes(b.language)&&Array.isArray(b.history)&&b.history.length<=20&&b.history.at(-1)?.role==='user')
  ensure(b.history.every(t=>['user','model'].includes(t?.role)&&typeof t.text==='string'&&t.text.trim()&&t.text.length<=800&&!/@|(?:\d[ .-]*){7}/.test(t.text)),'Use demo questions only')
- const turn=receptionTurn(b.history,b.language,b.state||{})
+ const turn=await knowledge.resolve(receptionTurn(b.history,b.language,b.state||{}),b.history,b.language)
  // Consent is independent of intake/storage consent. Only the fixed adult demo
  // FAQ question can be sent externally, and only with two explicit booleans.
  turn.state.consent.externalAI=b.allowAI===true&&b.syntheticAdult===true
- const model=await selectSyntheticTone(env,b,turn,dependencies.aiFetch||fetch)
+ const model=turn.adminKnowledge?null:await selectSyntheticTone(env,b,turn,dependencies.aiFetch||fetch)
+ if(!job&&scope&&uuid(b.session_id))metrics.record(scope,hash(b.session_id).toString('hex'),turn,b.history,Date.now()-now)
  return out({state:turn.state,grade:turn.state.grade||'',session:turn.sessionValid?turn.state.academicYear:undefined,action:turn.action||null,handoff:!!turn.action,
   reply:model?.reply||turn.reply,engine:model?.engine||'Aarohi',intent:turn.kind,knowledge:turn.knowledge})
  }
  ensure(uuid(b.request_id),'Request ID required')
  const owner=b.session_id||'staff',digest=hash(JSON.stringify([op,b])).toString('hex')
- const outcome=await change(partition,op,next=>{
+ const outcome=await change(partition,['schedule-followup','resolve-complaint'].includes(op)?'update':op,next=>{
   const old=next.requests.find(x=>x.owner===owner&&x.key===b.request_id)
   if(old){ensure(old.digest===digest,'Request ID reused',409);return {result:old.result}}
   const result=mutate(next,op==='assign'?'handoff':op==='simulate'?'due':op,b,providers,op==='simulate'?now+25*3600000:now)
@@ -143,6 +157,7 @@ export function build(env=process.env,dependencies={}){
   return {write:true,result,drain:next.outbox.length>0}
  })
  const result=structuredClone(outcome.result)
+ if(op==='erase'&&scope)metrics.erase(scope,hash(b.session_id).toString('hex'))
  if(outcome.drain){
   const synced=await queue.drain(partition,op==='retry')
   if(op==='retry'){

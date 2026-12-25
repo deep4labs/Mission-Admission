@@ -185,3 +185,18 @@ test('PostgreSQL retirement survives workspace removal and remains school-specif
  await assert.rejects(submit(A,'fresh','call',{...data,request_id:randomUUID()}),{code:409})
  assert.ok((await submit(B,'fresh','intake',data)).id)
 })
+
+test('knowledge revisions and immutable review history are school isolated',async()=>{
+ const {knowledgeAdmin}=await import('../apps/api/knowledge-admin.mjs')
+ const ka=knowledgeAdmin(A),kb=knowledgeAdmin(B),id='synthetic-isolation-test'
+ const data={id,version:0,topic:'fees',source:'fictional fixture',fictional:true,questions:{en:'Test cost',hi:'परीक्षण खर्च',hinglish:'test kharcha'},answers:{en:'Fictional answer',hi:'काल्पनिक उत्तर',hinglish:'fictional jawab'}}
+ await ka.change('edit',data)
+ assert.equal((await ka.list()).find(r=>r.id===id).approval,'pending-approval')
+ assert.equal((await kb.list()).some(r=>r.id===id),false)
+ assert.equal((await b`select * from mission.knowledge_entries where school=${schoolA}`).length,0)
+ await assert.rejects(b`insert into mission.knowledge_entries(school,id,version,approval,payload) values(${schoolA},'forbidden-test',1,'pending-approval','{}')`,{code:'42501'})
+ await ka.change('approve',{id,version:1,confirm:true})
+ assert.equal((await ka.history(id)).length,2);assert.equal((await kb.history(id)).length,0)
+ await assert.rejects(a`delete from mission.knowledge_history where id=${id}`,{code:'42501'})
+ await ka.change('disable',{id,version:2});assert.equal((await ka.list()).find(r=>r.id===id).approval,'disabled')
+})

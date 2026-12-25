@@ -1,3 +1,4 @@
+import {domainSignals} from './language-signals.mjs'
 // Editable school-specific FAQ catalogue. Only the fictional demo has approved
 // facts. Pending entries are never promoted to approved by a chat message.
 const entry=(topic,status,source,answers,questions,signals)=>({topic,status,source,answers,questions,signals})
@@ -107,6 +108,7 @@ export function retrieve(query){
  if(!tokens.length)return []
  const ranked=rows.map(row=>{
   let score=row.signals.test(q)?5:0
+  if(domainSignals[row.topic]?.test(q))score=Math.max(score,6)
   if(row.topic==='books'&&/\bbook (?:a |the )?(?:visit|appointment|slot|anything)\b/.test(q))return {topic:row.topic,score:0}
   for(const variants of row.questions)for(const phrase of variants.split('|')){
    const w=words(phrase)
