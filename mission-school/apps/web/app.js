@@ -207,7 +207,8 @@ $('continuousConsent').onchange=()=>{if($('continuousConsent').checked&&!$('voic
 $('resumeVoice').onclick=task(()=>listen(false));
 $('voiceDiagRefresh').onclick=voiceDiagnostics;
 window.addEventListener('online',()=>{$('voiceDiagNetwork').textContent='Online — retry speech if needed';$('notice').textContent='Network restored. You can retry voice or use text.'});
-window.addEventListener('offline',()=>{$('voiceDiagNetwork').textContent='Offline — speech recognition may fail';$('notice').textContent='Network unavailable. Typed demo questions remain available.'});\nif(speech()?.addEventListener)speech().addEventListener('voiceschanged',voiceDiagnostics);
+window.addEventListener('offline',()=>{$('voiceDiagNetwork').textContent='Offline — speech recognition may fail';$('notice').textContent='Network unavailable. Typed demo questions remain available.'});
+if(speech()?.addEventListener)speech().addEventListener('voiceschanged',voiceDiagnostics);
 
 function listen(probe=false){
  const R=window.SpeechRecognition||window.webkitSpeechRecognition
