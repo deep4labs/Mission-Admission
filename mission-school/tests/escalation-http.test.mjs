@@ -19,7 +19,7 @@ test('HTTP guardian escalation and authenticated staff inbox lifecycle end-to-en
   return {status:response.status,body:await response.json()}
  }
  try{
-  const intake=await call('intake',{parent:'Mira Demo',grade:'Class 5',session:'2026-27',language:'hi',channel:'phone',intent:'counsellor',consent:true})
+  const intake=await call('intake',{parent:'Mira Demo',grade:'Class 5',session:'2027–28',language:'hi',channel:'phone',intent:'counsellor',consent:true})
   assert.equal(intake.status,200)
   const requested=await call('request-escalation',{id:intake.body.id,requestType:'human',consent:true})
   assert.equal(requested.status,200);assert.equal(requested.body.status,'pending')
