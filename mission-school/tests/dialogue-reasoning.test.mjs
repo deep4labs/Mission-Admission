@@ -52,7 +52,7 @@ test('independently authored dialogue scenarios score intent, context, relevance
 })
 test('reception handles social talk without forcing admissions',()=>{
  const r=receptionTurn([t('user','hello')],'en',{})
- assert.equal(r.kind,'greeting')
+ assert.equal(r.kind,'social')
  assert.match(r.reply,/Hello|listening|help/i)
 })
 test('reception responds empathetically to affordability without inventing school facts',()=>{
