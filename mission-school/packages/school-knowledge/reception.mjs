@@ -47,14 +47,14 @@ export function receptionTurn(history,lang,prior={}){
  if(old.kind==='urgent')return say(old.kind,old.reply)
  if(old.kind==='ack')return say(old.kind,old.reply)
  if(old.kind==='stop')return say(old.kind,old.reply)
- if(old.kind==='frustration')return say(old.kind,old.reply)
+ if(old.kind==='frustration'){const s=situationReply(frame,state,lang,old,prior);if(s)return say(s.kind,s.reply,s.rows,s.action);return say(old.kind,old.reply)}
  if(frame.uncertain){const s=situationReply(frame,state,lang,old,prior);if(s)return say(s.kind,s.reply,s.rows,s.action)}
  if(frame.paused){const s=situationReply(frame,state,lang,old,prior);if(s)return say(s.kind,s.reply,s.rows,s.action)}
  // Conversational acts take precedence over admission-topic retrieval. This layer
  // interprets guardian intent without fabricating school facts or storing raw PII.
  const humanReply=conversationalReply(history,lang,state)
  if(humanReply&&humanReply.kind==='stop')return say('stop',humanReply.reply)
- if(humanReply&&humanReply.kind==='greeting')return say('greeting',humanReply.reply)
+ if(humanReply&&humanReply.kind==='greeting')return say('social',humanReply.reply)
  if(humanReply&&humanReply.kind==='social'&&identity.test(q))return say('social',t('मैं आरोही हूँ। मैं स्कूल की AI रिसेप्शनिस्ट हूँ।','Main Aarohi hoon, school ki AI receptionist.','I’m Aarohi, the school’s AI receptionist.'))
  if(humanReply&&humanReply.kind==='handoff'){
   const kind=/\b(?:real person|human|real human)\b/u.test(q)?'human':/\bcounsellor\b/u.test(q)?'counsellor':'support'
