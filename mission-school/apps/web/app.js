@@ -99,7 +99,7 @@ $('toConsent').onclick=task(()=>{
  if($('intent').value==='visit'&&!$('slot').value)throw Error('No free visits. Choose another next step.')
  step(2)
 })
-let probeOnly=false,probeStart=0,replyStart=0,voiceMetrics={},busy=false,recognition,voiceVersion=0,chatVersion=0,muted=false,lastSpoken='',pendingAction=null,voiceFailures=0,micTimeout
+let probeOnly=false,probeStart=0,replyStart=0,voiceMetrics={},busy=false,recognition,voiceVersion=0,chatVersion=0,muted=false,lastSpoken='',pendingAction=null,voiceFailures=0,micTimeout,lastFinalTranscript='',lastFinalAt=0
 const clock=()=>globalThis.performance?.now?.()??Date.now()
 function measureVoice(key,start){
  if(!start)return
@@ -107,8 +107,35 @@ function measureVoice(key,start){
  $('voiceTiming').textContent=Object.entries(voiceMetrics).map(([k,v])=>k+': '+v+' ms').join(' · ')
 }
 function spokenText(text,language){
- if(language==='en')return text
- return text.replace(/\bAI\b/g,'ए आई').replace(/\bFAQ\b/g,'एफ ए क्यू').replace(/\bKG\b/g,'के जी').replace(/कक्षा ([1-8])\b/g,(_,n)=>'कक्षा '+['','एक','दो','तीन','चार','पाँच','छह','सात','आठ'][Number(n)])
+ // Normalize common school abbreviations and digits for clearer Indian Hindi TTS.
+ let value=String(text).replace(/\bAI\b/gi,'ए आई').replace(/\bFAQ\b/gi,'एफ ए क्यू').replace(/\bKG\b/gi,'के जी').replace(/\bCBSE\b/gi,'सी बी एस ई').replace(/\bICSE\b/gi,'आई सी एस ई')
+ value=value.replace(/कक्षा\s*([1-8])\b/g,(_,n)=>'कक्षा '+['','एक','दो','तीन','चार','पाँच','छह','सात','आठ'][Number(n)])
+ value=value.replace(/\bClass\s*([1-8])\b/gi,(_,n)=>'Class '+['','one','two','three','four','five','six','seven','eight'][Number(n)])
+ return value.replace(/\s+/g,' ').trim()
+}
+function voiceSentences(text){
+ // Short sentence chunks let browser TTS add prosodic pauses; don't split decimal/abbreviation punctuation.
+ return String(text).match(/[^।!?;]+[।!?;]?/gu)?.map(s=>s.trim()).filter(Boolean)||[String(text)]
+}
+function voiceLocaleFor(text,preferred){
+ if(preferred==='en')return 'en-IN'
+ if(preferred==='hinglish'&&!/\p{Script=Devanagari}/u.test(text))return 'en-IN'
+ return 'hi-IN'
+}
+function voiceDiagnostics(){
+ const R=window.SpeechRecognition||window.webkitSpeechRecognition
+ const voices=speech()?.getVoices?.()||[]
+ const hindi=voices.filter(v=>/^hi(-|$)/i.test(v.lang))
+ const indian=voices.filter(v=>/IN/i.test(v.lang))
+ const femaleHints=voices.filter(v=>/female|swara|lekha|heera|aditi|veena/i.test(v.name))
+ $('voiceDiagBrowser').textContent=navigator.userAgent
+ $('voiceDiagSpeech').textContent=('speechSynthesis'in window)?'Supported':'Not supported'
+ $('voiceDiagRecognition').textContent=R?'Supported (browser/cloud dependent)':'Not supported — text fallback'
+ $('voiceDiagHindi').textContent=hindi.length+' Hindi voice(s); '+indian.length+' Indian locale voice(s)'
+ $('voiceDiagFemale').textContent=femaleHints.length?'Voice name hints: '+femaleHints.map(v=>v.name).join(', '):'No reliable female voice metadata; browser voice gender may be unknown'
+ $('voiceDiagNetwork').textContent=navigator.onLine?'Online (not proof of speech service availability)':'Offline — speech recognition may fail'
+ $('voiceDiagPermission').textContent='Permission: '+($('voiceConsent').checked?'consented in this page':'not granted by this page')
+ $('voiceDiagChecklist').textContent='Physical handset status: NOT VERIFIED here. Check mic permission, headset echo, Hindi clarity, Hinglish names, silence timeout, interruption and background noise on the target Android phone.'
 }
 const speech=()=>window.speechSynthesis||globalThis.speechSynthesis
 function stopListening(){
@@ -118,23 +145,30 @@ function stopListening(){
  $('liveSpeech').textContent=''
 }
 function speak(text){
- if(muted||!text||!('speechSynthesis'in window)||!globalThis.SpeechSynthesisUtterance)return
+ if(muted||!text||!('speechSynthesis'in window)||!globalThis.SpeechSynthesisUtterance){$('notice').textContent='Voice output unavailable. Please use the text reply.';return}
  stopListening()
  const version=++voiceVersion,engine=speech()
  engine.cancel()
- const u=new SpeechSynthesisUtterance(spokenText(text,$('language').value))
- const queuedAt=clock()
- u.lang=$('language').value==='en'||$('language').value==='hinglish'&&!/\p{Script=Devanagari}/u.test(u.text)?'en-IN':'hi-IN'
- u.rate=Number($('speechRate').value)||.95
+ const spoken=spokenText(text,$('language').value),chunks=voiceSentences(spoken)
  const voices=engine.getVoices?.()||[]
- const language=u.lang.toLowerCase()
- const choices=voices.filter(v=>v.lang?.toLowerCase()===language)
- // Browser voices often do not disclose gender. Prefer a known Indian female
- // voice when available, otherwise a matching locale and browser default.
- u.voice=choices.find(v=>/female|swara|lekha|heera|rishi female|aditi|veena/i.test(v.name))||choices[0]||null
- u.onstart=()=>{if(version===voiceVersion){measureVoice('Speech start',queuedAt);measureVoice('Reply to speech',replyStart);replyStart=0}}
- u.onend=u.onerror=()=>{if(version===voiceVersion)setVoice('ready')}
- setVoice('speaking');engine.speak(u)
+ const femaleHints=voices.filter(v=>/female|swara|lekha|heera|aditi|veena/i.test(v.name))
+ let started=false
+ const queuedAt=clock()
+ setVoice('speaking')
+ chunks.forEach((chunk,index)=>{
+  const u=new SpeechSynthesisUtterance(chunk)
+  u.lang=voiceLocaleFor(chunk,$('language').value)
+  u.rate=Number($('speechRate').value)||.95
+  u.pitch=1.02
+  const choices=voices.filter(v=>v.lang?.toLowerCase()===u.lang.toLowerCase())
+  // Female identity is not exposed reliably by browser APIs. Prefer recognizable
+  // Indian feminine voice names when present, otherwise best matching locale.
+  u.voice=choices.find(v=>/female|swara|lekha|heera|aditi|veena/i.test(v.name))||choices.find(v=>/india|indian/i.test(v.name))||choices[0]||null
+  u.onstart=()=>{if(version===voiceVersion&&!started){started=true;measureVoice('Speech start',queuedAt);measureVoice('Reply to speech',replyStart);replyStart=0}}
+  u.onend=()=>{if(version===voiceVersion&&index===chunks.length-1){setVoice('ready');if($('continuousConsent').checked&&!muted&&!busy){setTimeout(()=>{if($('continuousConsent').checked&&!busy)listen(false)},450)}}}
+  u.onerror=()=>{if(version===voiceVersion){setVoice('ready');$('notice').textContent='Speech playback failed; the written reply is still available.'}}
+  engine.speak(u)
+ })
 }
 async function send(text,mode='text'){
  if(busy||!text.trim())return
@@ -168,7 +202,7 @@ $('chatAction').onclick=()=>{if(pendingAction)booking(pendingAction)}
 $('stop').onclick=()=>{voiceVersion++;stopListening();speech()?.cancel();setVoice('ready')}
 $('mute').onclick=()=>{muted=!muted;$('mute').setAttribute('aria-pressed',String(muted));$('mute').textContent=muted?'आवाज़ चालू करें':'आवाज़ बंद करें';if(muted)$('stop').click()}
 $('repeat').onclick=()=>{if(lastSpoken&&!busy)speak(lastSpoken)}
-$('voiceConsent').onchange=()=>{if(!$('voiceConsent').checked)$('stop').click()}
+$('voiceConsent').onchange=()=>{if(!$('voiceConsent').checked){$('continuousConsent').checked=false;$('stop').click()}voiceDiagnostics()};\n$('continuousConsent').onchange=()=>{if($('continuousConsent').checked&&!$('voiceConsent').checked){$('continuousConsent').checked=false;$('notice').textContent='पहले माइक की अनुमति दें।';return}if(!$('continuousConsent').checked)$('stop').click();voiceDiagnostics()};\n$('resumeVoice').onclick=task(()=>listen(false));\n$('voiceDiagRefresh').onclick=voiceDiagnostics;\nwindow.addEventListener('online',()=>{$('voiceDiagNetwork').textContent='Online — retry speech if needed';$('notice').textContent='Network restored. You can retry voice or use text.'});\nwindow.addEventListener('offline',()=>{$('voiceDiagNetwork').textContent='Offline — speech recognition may fail';$('notice').textContent='Network unavailable. Typed demo questions remain available.'});\nif(speech()?.addEventListener)speech().addEventListener('voiceschanged',voiceDiagnostics);
 
 function listen(probe=false){
  const R=window.SpeechRecognition||window.webkitSpeechRecognition
@@ -189,8 +223,11 @@ function listen(probe=false){
   const parts=final.map(result=>result[0])
   const text=parts.map(part=>part?.transcript||'').join(' ').trim()
   recognition=null;if(micTimeout)window.clearTimeout?.(micTimeout);r.stop();$('liveSpeech').textContent=''
-  if(!text||parts.every(part=>typeof part?.confidence==='number'&&part.confidence>0&&part.confidence<.25)){retryVoice();return}
-  voiceFailures=0;measureVoice('Speech recognition',probeStart);if(probeOnly){$('voiceProbeStatus').textContent='Recognized: '+text+' (compare with the sample manually)';setVoice('ready');probeOnly=false;return} task(()=>send(text,'voice'))()
+  const now=clock(),normalized=text.toLocaleLowerCase('hi-IN').replace(/[\\s।,.!?]+/g,'')
+  if(!text||parts.some(part=>typeof part?.confidence==='number'&&part.confidence>0&&part.confidence<.42)){retryVoice();$('notice').textContent='आवाज़ स्पष्ट नहीं मिली। कृपया धीरे बोलें, पास आएँ या सवाल टाइप करें।';return}
+  if(normalized&&normalized===lastFinalTranscript&&now-lastFinalAt<2200){$('voiceProbeStatus').textContent='Duplicate transcription ignored (same utterance within 2.2s).';setVoice('ready');return}
+  lastFinalTranscript=normalized;lastFinalAt=now
+  voiceFailures=0;measureVoice('Speech recognition',probeStart);if(probeOnly){$('voiceProbeStatus').textContent='Recognized: '+text+' (manual pronunciation/noise check needed)';setVoice('ready');probeOnly=false;return} task(()=>send(text,'voice'))()
  }
  r.onnomatch=()=>{if(recognition!==r)return;recognition=null;r.stop();retryVoice()}
  r.onstart=()=>{if(recognition===r){setVoice('listening');micTimeout=window.setTimeout?.(()=>{if(recognition===r){stopListening();retryVoice()}},14000)}}
