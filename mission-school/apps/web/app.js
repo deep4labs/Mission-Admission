@@ -206,7 +206,7 @@ $('voiceConsent').onchange=()=>{if(!$('voiceConsent').checked){$('continuousCons
 $('continuousConsent').onchange=()=>{if($('continuousConsent').checked&&!$('voiceConsent').checked){$('continuousConsent').checked=false;$('notice').textContent='पहले माइक की अनुमति दें।';return}if(!$('continuousConsent').checked)$('stop').click();voiceDiagnostics()};
 $('resumeVoice').onclick=task(()=>listen(false));
 $('voiceDiagRefresh').onclick=voiceDiagnostics;
-if(typeof window!=='undefined'){window.addEventListener('online',()=>{$('voiceDiagNetwork').textContent='Online — retry speech if needed';$('notice').textContent='Network restored. You can retry voice or use text.'});
+if(typeof window!=='undefined'&&typeof window.addEventListener==='function'){window.addEventListener('online',()=>{$('voiceDiagNetwork').textContent='Online — retry speech if needed';$('notice').textContent='Network restored. You can retry voice or use text.'});
 window.addEventListener('offline',()=>{$('voiceDiagNetwork').textContent='Offline — speech recognition may fail';$('notice').textContent='Network unavailable. Typed demo questions remain available.'});
 if(speech()?.addEventListener)speech().addEventListener('voiceschanged',voiceDiagnostics);}
 
