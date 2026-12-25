@@ -84,8 +84,8 @@ export function build(env=process.env,dependencies={}){
   res.setHeader('Content-Type','image/png')
   return res.end(readFileSync(new URL('../web/aarohi.png',import.meta.url)))
  }
- if(req.method==='GET'&&['/','/app.js','/style.css','/roi.js'].includes(url)){
- res.setHeader('Content-Type',({'/':'text/html','/app.js':'text/javascript','/roi.js':'text/javascript','/style.css':'text/css'})[url]+'; charset=utf-8')
+ if(req.method==='GET'&&['/','/app.js','/style.css','/roi.js','/performance.js','/analytics-core.mjs'].includes(url)){
+ res.setHeader('Content-Type',({'/':'text/html','/app.js':'text/javascript','/roi.js':'text/javascript','/performance.js':'text/javascript','/analytics-core.mjs':'text/javascript','/style.css':'text/css'})[url]+'; charset=utf-8')
  return res.end(readFileSync(new URL('../web'+(url==='/'?'/index.html':url),import.meta.url)))
  }
  const ip=req.socket.remoteAddress
