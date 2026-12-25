@@ -14,8 +14,13 @@ export function slots(db,now){
  }}
  return list
 }
+// Only application-defined request errors can cross the PostgreSQL
+// credential-redaction boundary. Driver errors always remain generic.
+export class RequestError extends Error{
+ constructor(message,code=400){super(message);this.code=code}
+}
 export function ensure(ok,message='Invalid request',code=400){
- if(!ok)throw Object.assign(Error(message),{code})
+ if(!ok)throw new RequestError(message,code)
 }
 export function report(db){
  const leads=db.leads, enrolled=leads.filter(l=>l.lead_status===stages.at(-1)).length

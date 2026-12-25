@@ -127,21 +127,24 @@ test('30-day retention atomically replaces pending writes with deletions',async(
 const fixture=input
 test('HTTP staging uses PostgreSQL for intake and report',async t=>{
  const input={...fixture,session_id:randomUUID()}
- const store=schoolStore(connection('mission_a'),schoolA,'staging')
+ const store=schoolStore(connection('mission_a'),schoolA,'staging','mission_a')
  const server=build({APP_ENV:'staging'},{database:store})
  await new Promise(r=>server.listen(0,'127.0.0.1',r))
  t.after(()=>new Promise(r=>server.close(r)))
  const base='http://127.0.0.1:'+server.address().port
  const cookie=(await fetch(base+'/api/options')).headers.get('set-cookie').split(';')[0]
- const call=async op=>{
-  const res=await fetch(base+'/api/'+op,{method:'POST',headers:{cookie,'Content-Type':'application/json'},body:JSON.stringify({...input,request_id:randomUUID()})})
-  assert.equal(res.status,200)
+ const call=async(op,changes={},expected=200)=>{
+  const res=await fetch(base+'/api/'+op,{method:'POST',headers:{cookie,'Content-Type':'application/json'},body:JSON.stringify({...input,request_id:randomUUID(),...changes})})
+  assert.equal(res.status,expected)
   return res.json()
  }
+ await call('intake',{consent:false},403)
  const lead=await call('intake')
+ await call('book',{id:crypto.randomUUID(),slot:'bad'},404)
  assert.equal((await call('intake')).id,lead.id)
  assert.equal((await call('report')).storage,'PostgreSQL')
  assert.equal((await call('erase')).removed,1)
+ await call('intake',{},409)
 })
 
 test('a failed queue insert rolls back both erasure and the audit mutation',async()=>{

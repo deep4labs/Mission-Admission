@@ -32,7 +32,7 @@ export function supabase(env=process.env){
 
 // The Postgres primary is independent of the legacy synthetic REST mirror.
 import {createRequire} from 'node:module'
-import {initial,stages} from '../apps/api/flow.mjs'
+import {initial,stages,RequestError} from '../apps/api/flow.mjs'
 import {postgresConnection,verifyBinding} from './postgres-connection.mjs'
 export function postgresStore(env){
  const {options,expectedRole}=postgresConnection(env)
@@ -112,7 +112,7 @@ export function schoolStore(sql,school,environment,expectedRole){
    return fn({read,save,tx})
   })}catch(e){
    if(!expectedRole)throw e
-   if(e?.code===409)rejectReplay()
+   if(e instanceof RequestError)throw e
    if(e?.code==='23505')throw Object.assign(Error('Duplicate or unavailable slot'),{code:'23505'})
    throw Error('School database operation failed')
   }

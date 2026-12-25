@@ -30,3 +30,15 @@ test('driver failures cannot expose synthetic credentials',async()=>{
  await store.close()
  assert.throws(()=>postgresConnection({...env,MISSION_DATABASE_URL:base+'?secret=synthetic'},read),{message:'Invalid dedicated database configuration'})
 })
+
+test('only application-defined errors preserve public HTTP status, raw driver faults are redacted',async()=>{
+ const {schoolStore}=await import('../integrations/supabase-crm.mjs')
+ const {RequestError}=await import('../apps/api/flow.mjs')
+ for(const code of [400,403,404,409]){
+  const safe=new RequestError('Safe request error',code)
+  const store=schoolStore({begin:async()=>{throw safe}},school,'staging',POOLER_ROLE)
+  await assert.rejects(store.read('fixture'),{message:'Safe request error',code})
+  const unsafe=schoolStore({begin:async()=>{throw Object.assign(Error(base),{code})}},school,'staging',POOLER_ROLE)
+  await assert.rejects(unsafe.read('fixture'),{message:'School database operation failed'})
+ }
+})

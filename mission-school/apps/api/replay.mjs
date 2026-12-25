@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto'
+import {RequestError} from './flow.mjs'
 
 // Only server-validated opaque UUIDs, never contact fields or request bodies.
 function fingerprint(kind,id){
@@ -8,7 +9,7 @@ export function keys(session,request){
  return [fingerprint('session',session),...(request?[fingerprint('request',request)]:[])]
 }
 export function rejectReplay(){
- throw Object.assign(Error('Enquiry erased. Start a new family session.'),{code:409})
+ throw new RequestError('Enquiry erased. Start a new family session.',409)
 }
 // Pending checks are transaction-local and must not enter state or retry jobs.
 export const checkKeys=Symbol('intake replay check')
