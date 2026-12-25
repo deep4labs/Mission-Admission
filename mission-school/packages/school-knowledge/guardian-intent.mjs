@@ -24,7 +24,7 @@ const regex={
  eligibility:/\b(?:eligib\w*|age|seat(?:s)?|available|availability|date(?:s)?|deadline)\b|उम्र|आयु|योग्यता|सीट|तारीख|अंतिम तिथि/iu,
  facilities:/\b(?:facilit\w*|curriculum|board|cbse|icse|sports|classroom|library|teachers?|medium|english medium)\b|सुविधा|पाठ्यक्रम|बोर्ड|खेल|लाइब्रेरी|माध्यम|शिक्षक/iu,
  admission:/\b(?:admission|admit|enroll|enrol|apply|dakhila|daakhila|nursery|kg|class|grade|kaksha)\b|एडमिशन|दाख[ि़]ला|दाखिला|प्रवेश|कक्षा|क्लास|नर्सरी|केजी/iu,
- help:/^(?:help(?: me)?|can you help(?: me)?|what can you do|kya (?:aap )?madad kar (?:sakte|sakti) ho|मदद(?: कीजिए| चाहिए)?|आप क्या कर सकती हैं)$/iu,
+ help:/\b(?:help me|can you help(?: me)?|what can you do|kya (?:aap )?madad kar (?:sakte|sakti) ho)\b|^(?:help|मदद(?: कीजिए| चाहिए)?)$|आप क्या कर सकती हैं/iu,
  noAdmission:/\b(?:not interested|don t want admission|do not want admission|no admission|admission nahi chahiye)\b|दाखिला नहीं चाहिए|एडमिशन नहीं चाहिए/iu,
  unclear:/^(?:what|why|how|huh|hmm+|ok(?:ay)?|yes|no|haan|han|nahi|क्या|क्यों|कैसे|हां|हाँ|नहीं|ठीक है|अच्छा)$/iu,
  follow:/^(?:और(?: बताइए| कितनी| कितना| क्या| जानकारी)?|कितना|कितनी|बताइए|और बताओ|फिर|आगे|tell me more|more details|and how much|how much|aur kitni|aur kitna|aur batao|aur bataiye|kitni|kitna|next|then)$/iu
@@ -32,6 +32,7 @@ const regex={
 const specific=['fees','documents','visit','counsellor','transport','timings','location','eligibility','facilities','admission']
 export function guardianTurn(history,language,derived){
  const raw=history.filter(t=>t.role==='user').at(-1)?.text||''
+ const lastAnswer=history.slice(0,-1).filter(t=>t.role==='model').at(-1)?.text||''
  const q=normalizeGuardian(raw)
  const pick=(...x)=>tr(language,...x)
  const has=k=>regex[k].test(q)
@@ -54,12 +55,19 @@ export function guardianTurn(history,language,derived){
  const {state}=derived
  if(!kind&&state.intent&&(/^(?:20\d{2}(?:\s+\d{2,4})?|\d{1,2})$/.test(q)))kind='admission'
  if(!kind&&!social.length&&has('follow')&&state.topic)kind=state.topic==='admission-details'?'eligibility':state.topic
- if(social.length&&!kind)return {kind:'social',immediate:true,reply:[...social,pick('बताइए, आज मैं आपकी कैसे मदद कर सकती हूँ?','Batayiye, aaj main aapki kaise madad kar sakti hoon?','How can I help you today?')].join(' ')}
+ if(social.length&&!kind&&!has('help')){
+  if(greet&&!identity&&!wellbeing&&!thanks&&!has('ai'))social.push(pick('बताइए, मैं आपकी कैसे मदद कर सकती हूँ?','Batayiye, main kaise madad kar sakti hoon?','How can I help you?'))
+  else if(wellbeing&&!identity&&!state.intent)social.push(pick('आपका दिन कैसा जा रहा है?','Aapka din kaisa ja raha hai?','How is your day going?'))
+  return {kind:'social',immediate:true,reply:social.join(' ')}
+ }
  if(has('help'))return {kind:'help',immediate:true,reply:pick('ज़रूर! मैं स्कूल दाखिले, फीस से जुड़ी सामान्य जानकारी, ज़रूरी दस्तावेज़ और डेमो स्कूल विज़िट में मदद कर सकती हूँ। आप क्या जानना चाहेंगे?','Zaroor! Main admission, fees ki general jaankari, documents aur demo school visit mein madad kar sakti hoon. Aap kya jaana chahenge?','Of course! I can help with admissions, general fee information, documents and arranging a demo school visit. What would you like to know?')}
  const prefix=social.length?social.join(' ')+' ':''
  const grade=state.grade?(state.grade.startsWith('Class ')?pick('कक्षा '+state.grade.slice(6),state.grade,state.grade):state.grade):pick('दाखिले', 'admission','admission')
  const invalidClass=q.match(/(?:\b(?:class|grade|kaksha)\s*|कक्षा\s*|क्लास\s*)(\d{1,2})\b/i)
  if(kind==='admission'&&invalidClass&&(+invalidClass[1]<1||+invalidClass[1]>8))return {kind:'admission',immediate:true,reply:prefix+pick('इस डेमो में नर्सरी से कक्षा 8 तक के दाखिले की जानकारी है। आपकी बताई कक्षा अभी शामिल नहीं है। क्या आप किसी और कक्षा के बारे में पूछ रहे हैं?','Demo Nursery se Class 8 tak hai. Aapki batayi class abhi shamil nahi hai. Kisi aur class ke baare mein poochna chahenge?','This demo covers Nursery through Class 8. The class you mentioned is not included. Are you asking about another grade?')}
+ const amountFollow=/^(?:और (?:कितना|कितनी)|कितना|कितनी|फीस कितनी|कितनी फीस|and how much|how much|how much fees|aur kitni|aur kitna|kitni|kitna|kitni fees|exact fee(?:s)?|फीस की रकम)$/iu.test(q)
+ if(kind==='fees'&&amountFollow&&state.topic==='fees')return {kind:'fees',immediate:true,reply:prefix+pick(grade+' की सही फीस की रकम मेरे पास सत्यापित नहीं है। मैं अनुमान लगाकर गलत रकम नहीं बताऊँगी। आधिकारिक फीस स्कूल कार्यालय से पुष्टि करनी होगी।',grade+' ki exact fees mere paas verified nahi hai. Main guess karke galat amount nahi bataungi. School office se confirm karna hoga.','I don’t have a verified fee amount for '+grade+'. I won’t guess. Please confirm the official amount with the school office.')}
+ if(/^(?:yes|haan|han|हाँ|हां|जी|जरूर|ज़रूर|ok|okay)$/iu.test(q)&&state.topic==='fees'&&/चेकलिस्ट|checklist/i.test(lastAnswer))return {kind:'fees',immediate:true,reply:pick('ज़रूर। स्कूल से ये पाँच बातें पूछें: 1. दाखिला शुल्क एक बार का है या सालाना? 2. मासिक ट्यूशन फीस कितनी है? 3. किताबें और यूनिफॉर्म अलग हैं? 4. ट्रांसपोर्ट शुल्क कितना है? 5. कोई अतिरिक्त वार्षिक शुल्क है? ये सामान्य सवाल हैं, स्कूल की आधिकारिक फीस नहीं।','Zaroor. School se admission fee, monthly tuition, books/uniform, transport aur annual charges alag-alag poochhein. Yeh general checklist hai.','Certainly. Ask about one-time admission fees, monthly tuition, separate books and uniform costs, transport and annual charges. This is a general checklist, not the official schedule.')}
  const responses={
   fees:pick(grade+' के लिए सामान्य तौर पर रजिस्ट्रेशन, ट्यूशन, किताबें, यूनिफॉर्म और वैकल्पिक ट्रांसपोर्ट का खर्च हो सकता है। इस डेमो स्कूल की फीस की रकम सत्यापित नहीं है। क्या आपको फीस के अलग-अलग मदों की चेकलिस्ट चाहिए?',grade+' ke liye registration, tuition, books, uniform aur optional transport ka kharcha ho sakta hai. Demo school ki exact fees verified nahi hai. Fee breakdown ki checklist chahiye?','For '+grade+', typical fees can include registration, tuition, books, uniform and optional transport. This demo has no confirmed fee figures. Would you like a checklist of fee heads?'),
   documents:pick('आमतौर पर जन्म प्रमाणपत्र, पिछली कक्षा की रिपोर्ट या ट्रांसफर सर्टिफिकेट (यदि लागू हो), अभिभावक का पहचान/पता प्रमाण और फोटो तैयार रखने से मदद मिलती है। स्कूल की अंतिम सूची की पुष्टि आवश्यक है।','Aam taur par birth certificate, previous report/transfer certificate (agar lagu ho), parent ID/address proof aur photos tayyar rakhein. Final school list confirm karni hogi.','Typical documents include age proof, previous report or transfer certificate if applicable, parent ID/address proof and photographs. Confirm the school’s final list.'),
