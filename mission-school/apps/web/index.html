@@ -5,7 +5,7 @@
 <div id="portal"><div id="reception">
 <div class="reception-grid">
 <section class="voice-card parent-welcome" aria-labelledby="welcomeTitle">
-<div class="parent-card-top"><span class="reception-label">स्कूल एडमिशन सहायता</span><label class="language">भाषा <select id="language" aria-label="Conversation language"><option value="hi">हिन्दी</option><option value="hinglish">Hinglish</option><option value="en">English</option></select></label></div>
+<div class="parent-card-top"><span class="reception-label">स्कूल एडमिशन सहायता</span><label class="language">भाषा <select id="language" aria-label="बातचीत की भाषा · Conversation language"><option value="hi" lang="hi">हिन्दी</option><option value="hinglish" lang="en">Hinglish</option><option value="en" lang="en">English</option></select></label></div>
 <div class="voice-body">
 <div class="portrait-wrap"><svg viewBox="0 0 240 240" class="absolute inset-0 w-full h-full pointer-events-none" aria-hidden="true">
               <circle cx="120" cy="120" r="112" stroke="#819BFF" stroke-opacity="0.55" stroke-width="1.2" stroke-dasharray="3 6" fill="none"></circle>
@@ -19,12 +19,13 @@
 <div id="micConsentPanel" class="mic-consent-panel" hidden><label class="consent voice-setting"><input type="checkbox" id="voiceConsent" autocomplete="off"> माइक की अनुमति दें। Browser speech service ऑडियो को बाहर भेज सकती है; केवल काल्पनिक सवाल बोलें।</label><small>अनुमति देने के बाद फिर से आरोही से बात करें दबाएं।</small></div>
 <p id="notice" role="status" aria-live="polite"></p>
 <p id="liveSpeech" class="live-speech" aria-live="polite"></p>
-<form id="chat"><input id="question" placeholder="अपना सवाल लिखें…" required maxlength="800" aria-label="Message"><button class="primary">भेजें</button></form>
+<form id="chat"><input id="question" placeholder="अपना सवाल लिखें…" required maxlength="800" aria-label="अपना सवाल · Message"><button class="primary">भेजें</button></form>
+<button type="button" id="replyJump" class="outline" aria-controls="log chatAction" hidden>जवाब आ गया · देखें</button>
 <div class="primary-topics"><h2>जल्दी पूछें</h2><div id="chips">
 <button type="button" data-question="Admission process">एडमिशन</button><button type="button" data-question="Fees?">फीस</button><button type="button" data-question="bus route">बस</button><button type="button" class="topic-visit" data-question="School visit">स्कूल विजिट</button>
 </div></div>
 </div></section>
-<section class="transcript"><div class="card-top"><h2>बातचीत · Transcript</h2><button type="button" id="clear" class="link-button">Clear chat</button></div>
+<section class="transcript"><div class="card-top"><h2 id="transcriptTitle" tabindex="-1">बातचीत · Transcript</h2><button type="button" id="clear" class="link-button">बातचीत साफ करें</button></div>
 <div id="log" aria-live="polite"></div><button type="button" id="chatAction" class="outline" hidden>डेमो फॉर्म खोलें</button><button type="button" id="markMisunderstood" class="outline" hidden>यह जवाब गलत समझा गया · Mark misunderstood</button><label class="remember"><input type="checkbox" id="memory"> इस टैब में बातचीत याद रखें</label></section>
 <details id="parentSettings" class="parent-settings"><summary>अन्य विकल्प और गोपनीयता <span>Settings</span></summary>
 <div class="settings-content">

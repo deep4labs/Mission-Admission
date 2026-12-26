@@ -125,7 +125,7 @@ $('toConsent').onclick=task(()=>{
  if($('intent').value==='visit'&&!$('slot').value)throw Error('No free visits. Choose another next step.')
  step(2)
 })
-let probeOnly=false,probeStart=0,replyStart=0,voiceMetrics={},busy=false,recognition,voiceVersion=0,chatVersion=0,muted=false,lastSpoken='',pendingAction=null,voiceFailures=0,micTimeout,lastFinalTranscript='',lastFinalAt=0
+let probeOnly=false,probeStart=0,replyStart=0,voiceMetrics={},busy=false,recognition,voiceVersion=0,autoListenVersion=0,chatVersion=0,muted=false,lastSpoken='',pendingAction=null,voiceFailures=0,micTimeout,lastFinalTranscript='',lastFinalAt=0
 const clock=()=>globalThis.performance?.now?.()??Date.now()
 function measureVoice(key,start){
  if(!start)return
@@ -170,7 +170,7 @@ function stopListening(){
  r?.abort()
  $('liveSpeech').textContent=''
 }
-function speak(text){
+function speak(text,resumeVersion=autoListenVersion){
  if(muted){$('notice').textContent='आवाज़ बंद है। लिखित जवाब पढ़ें या Settings में आवाज़ चालू करें।';return}
  if(!text||!('speechSynthesis'in window)||!globalThis.SpeechSynthesisUtterance){$('notice').textContent='Voice output unavailable. Please use the text reply.';return}
  stopListening()
@@ -192,13 +192,17 @@ function speak(text){
   // Indian feminine voice names when present, otherwise best matching locale.
   u.voice=choices.find(v=>/female|swara|lekha|heera|aditi|veena/i.test(v.name))||choices.find(v=>/india|indian/i.test(v.name))||choices[0]||null
   u.onstart=()=>{if(version===voiceVersion&&!started){started=true;measureVoice('Speech start',queuedAt);measureVoice('Reply to speech',replyStart);replyStart=0}}
-  u.onend=()=>{if(version===voiceVersion&&index===chunks.length-1){setVoice('ready');if($('continuousConsent').checked&&$('voiceConsent').checked&&!muted&&!busy){setTimeout(()=>{if(version===voiceVersion&&$('continuousConsent').checked&&$('voiceConsent').checked&&!muted&&!busy)listen(false)},450)}}}
+  u.onend=()=>{if(version===voiceVersion&&index===chunks.length-1){setVoice('ready');if($('continuousConsent').checked&&$('voiceConsent').checked&&!muted&&!busy&&resumeVersion===autoListenVersion){setTimeout(()=>{if(version===voiceVersion&&resumeVersion===autoListenVersion&&$('continuousConsent').checked&&$('voiceConsent').checked&&!muted&&!busy)listen(false)},450)}}}
   u.onerror=()=>{if(version===voiceVersion){setVoice('ready');$('notice').textContent='Speech playback failed; the written reply is still available.'}}
   engine.speak(u)
  })
 }
-async function send(text,mode='text'){
- if(busy||!text.trim())return
+async function send(text,mode='text',resumeVersion=autoListenVersion){
+ if(!text.trim())return
+ if(mode==='text')autoListenVersion++ // A typed turn invalidates any queued continuous restart.
+ if(busy)return
+ if(mode==='text')voiceVersion++
+ $('replyJump').hidden=true
  busy=true
  voiceTurnActive=mode==='voice'
  stopListening();speech()?.cancel()
@@ -219,12 +223,19 @@ async function send(text,mode='text'){
  $('chatAction').textContent=pendingAction==='visit'?'डेमो विज़िट फॉर्म खोलें':pendingAction==='complaint'?'नमूना शिकायत फॉर्म खोलें':pendingAction==='followup'?'डेमो फॉलो-अप फॉर्म खोलें':'डेमो काउंसलर फॉर्म खोलें'
  $('question').value=''
  lastSpoken=d.reply
- if(mode==='voice'&&version===voiceVersion)speak(d.reply)
+ if(mode==='voice'&&version===voiceVersion)speak(d.reply,resumeVersion)
+ if(mode==='text'&&!$('reception').hidden){
+  const lang=$('language').value,visit=pendingAction==='visit'
+  $('replyJump').textContent=lang==='en'?(visit?'Answer and visit form — view':'Answer ready — view'):lang==='hinglish'?(visit?'Jawab aur visit form dekhein':'Jawab aa gaya — dekhein'):(visit?'जवाब और विजिट फॉर्म देखें':'जवाब आ गया · देखें')
+  $('replyJump').hidden=false
+ }
 
  }catch(err){$('notice').textContent=err.status===400?($('language').value==='en'?'Use fictional demo questions only. Please remove private contact information.':'केवल काल्पनिक सवाल पूछें। निजी संपर्क जानकारी हटाएँ।'):($('language').value==='en'?'Chat could not connect. Please try again or type later.':'बातचीत जुड़ नहीं पाई। फिर कोशिश करें या टाइप करें।')}finally{busy=false;voiceTurnActive=false;if(voiceState!=='speaking'&&voiceState!=='stopped')setVoice('ready');else if(voiceState==='stopped')$('mic').disabled=false}
 }
 $('memory').onchange=render
+$('question').oninput=()=>{autoListenVersion++}
 $('chat').onsubmit=task(()=>send($('question').value))
+$('replyJump').onclick=()=>{const heading=$('transcriptTitle');heading.focus?.({preventScroll:true});heading.scrollIntoView?.({block:'start',behavior:'instant'})}
 for(const group of ['chips','moreTopics'])for(const button of $(group).children)button.onclick=task(()=>send(button.dataset.question||button.textContent))
 $('chatAction').onclick=()=>{if(pendingAction)booking(pendingAction)}
 $('stop').onclick=()=>{voiceVersion++;voiceTurnActive=false;stopListening();speech()?.cancel();setVoice(busy?'stopped':'ready')}
@@ -244,7 +255,7 @@ function listen(probe=false){
  if(!$('voiceConsent').checked){showMicConsent(true);$('voiceConsent').focus?.();throw Error('माइक चालू करने से पहले आवाज़ की सहमति चुनें।')}
  if(busy)return
  $('stop').click();probeOnly=probe;probeStart=clock()
- const r=recognition=new R();voiceTurnActive=!probe;setVoice('starting');r.lang=$('language').value==='en'?'en-IN':'hi-IN'
+ const resumeVersion=autoListenVersion,r=recognition=new R();voiceTurnActive=!probe;setVoice('starting');r.lang=$('language').value==='en'?'en-IN':'hi-IN'
  r.continuous=false;r.interimResults=true;r.maxAlternatives=3
  // Consume one final utterance only. Stop the microphone before replying so
  // Aarohi's own synthesized speech cannot become the next guardian question.
@@ -261,7 +272,7 @@ function listen(probe=false){
   if(!text||parts.some(part=>typeof part?.confidence==='number'&&part.confidence>0&&part.confidence<.42)){retryVoice();$('notice').textContent='आवाज़ साफ़ नहीं मिली। कृपया धीरे बोलें, पास आएँ या सवाल टाइप करें।';return}
   if(normalized&&normalized===lastFinalTranscript&&now-lastFinalAt<2200){$('voiceProbeStatus').textContent='Duplicate transcription ignored (same utterance within 2.2s).';setVoice('ready');return}
   lastFinalTranscript=normalized;lastFinalAt=now
-  voiceFailures=0;measureVoice('Speech recognition',probeStart);if(probeOnly){$('voiceProbeStatus').textContent='Recognized: '+text+' (manual pronunciation/noise check needed)';setVoice('ready');probeOnly=false;return} task(()=>send(text,'voice'))()
+  voiceFailures=0;measureVoice('Speech recognition',probeStart);if(probeOnly){$('voiceProbeStatus').textContent='Recognized: '+text+' (manual pronunciation/noise check needed)';setVoice('ready');probeOnly=false;return} task(()=>send(text,'voice',resumeVersion))()
  }
  r.onnomatch=()=>{if(recognition!==r)return;recognition=null;r.stop();retryVoice()}
  r.onstart=()=>{if(recognition===r){setVoice('listening');micTimeout=window.setTimeout?.(()=>{if(recognition===r){stopListening();retryVoice()}},14000)}}
@@ -274,7 +285,7 @@ $('mic').onclick=task(()=>{if(recognition||voiceState==='speaking'||(voiceState=
 $('probeListen').onclick=task(()=>listen(true))
 $('probeSpeak').onclick=()=>{if(!busy){$('voiceProbeStatus').textContent='Playing sample if speech synthesis is available; assess clarity manually.';speak($('language').value==='en'?'Hello! I’m Aarohi. Class five fees and school transport.':$('language').value==='hinglish'?'Namaste! Main Aarohi hoon. Class five ki fees aur bus ki jaankari.':'नमस्ते! कक्षा पाँच की फीस और बस की जानकारी। मैं आरोही, स्कूल की ए आई रिसेप्शनिस्ट हूँ।')}}
 
-$('clear').onclick=()=>{chatVersion++;turns=[];conversationState={};lastSpoken='';voiceFailures=0;pendingAction=null;$('chatAction').hidden=true;$('memory').checked=false;$('ai').checked=false;$('syntheticAdult').checked=false;render();$('stop').click()}
+$('clear').onclick=()=>{chatVersion++;turns=[];conversationState={};lastSpoken='';voiceFailures=0;pendingAction=null;$('chatAction').hidden=true;$('replyJump').hidden=true;$('memory').checked=false;$('ai').checked=false;$('syntheticAdult').checked=false;render();$('stop').click()}
 $('intent').onchange=()=>{$('times').hidden=$('intent').value!=='visit';$('complaintFields').hidden=$('intent').value!=='complaint'}
 $('escalationType').onchange=()=>{const selected=$('escalationType').value;$('callbackFields').hidden=selected!=='callback';$('escalationConsentWrap').hidden=!selected;$('escalationConsent').checked=false}
 $('lead').onsubmit=task(async()=>{
@@ -471,7 +482,14 @@ $('faqApprove').onclick=task(()=>knowledgeSave('approve',{id:faqSelected,version
 $('faqDisable').onclick=task(()=>knowledgeSave('disable',{id:faqSelected,version:faqVersion}))
 
 // Accessible compact navigation for Android/mobile layouts.
-const mobileToggle=document.getElementById('mobileNavToggle'),mainNav=document.getElementById('mainNav');if(mobileToggle&&mainNav&&typeof mobileToggle.addEventListener==='function'&&typeof mainNav.addEventListener==='function'){mobileToggle.addEventListener('click',()=>{const open=mainNav.classList.toggle('mobile-nav-open');mobileToggle.setAttribute('aria-expanded',String(open));mobileToggle.textContent=open?'✕ बंद':'☰ मेनू'});mainNav.addEventListener('click',e=>{if(e.target.closest('button')){mainNav.classList.remove('mobile-nav-open');mobileToggle.setAttribute('aria-expanded','false');mobileToggle.textContent='☰ मेनू'}})}
+const mobileToggle=document.getElementById('mobileNavToggle'),mainNav=document.getElementById('mainNav')
+if(mobileToggle&&mainNav&&typeof mobileToggle.addEventListener==='function'&&typeof mainNav.addEventListener==='function'){
+ const closeMenu=(restore=false)=>{mainNav.classList.remove('mobile-nav-open');mobileToggle.setAttribute('aria-expanded','false');mobileToggle.textContent='☰ मेनू';if(restore)mobileToggle.focus()}
+ mobileToggle.addEventListener('click',()=>{const open=mainNav.classList.toggle('mobile-nav-open');mobileToggle.setAttribute('aria-expanded',String(open));mobileToggle.textContent=open?'✕ बंद':'☰ मेनू'})
+ mainNav.addEventListener('click',e=>{if(e.target.closest('button'))closeMenu(mainNav.contains(document.activeElement))})
+ const escapeMenu=e=>{if(e.key==='Escape'&&mainNav.classList.contains('mobile-nav-open')){e.preventDefault();closeMenu(true)}}
+ mobileToggle.addEventListener('keydown',escapeMenu);mainNav.addEventListener('keydown',escapeMenu)
+}
 
 // Secure staff-only human escalation inbox. Every mutation uses the existing staff bearer token.
 function escalationApi(op,data={}){return api(op,data)}

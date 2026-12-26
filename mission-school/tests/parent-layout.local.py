@@ -23,9 +23,9 @@ with sync_playwright() as p:
 
  errs=[];page.on('pageerror',lambda e: errs.append(str(e)))
  # Simulate voice capability and capture calls. No real mic, audio or external service.
- page.add_init_script("""window.__voice={created:0,started:0,stopped:0,spoken:[],cancelled:0};
+ page.add_init_script("""window.__voice={created:0,started:0,stopped:0,spoken:[],cancelled:0,deferSpeech:false,last:null};
  window.SpeechRecognition=class{constructor(){window.__recognition=this;__voice.created++}start(){__voice.started++;this.onstart?.()}stop(){__voice.stopped++;this.onend?.()}abort(){__voice.stopped++;this.onend?.()}};
- Object.defineProperty(window,'speechSynthesis',{configurable:true,value:{cancel(){__voice.cancelled++},getVoices(){return [{name:'Swara',lang:'hi-IN'}]},speak(u){__voice.spoken.push({text:u.text,lang:u.lang,rate:u.rate});u.onend?.()}}});
+ Object.defineProperty(window,'speechSynthesis',{configurable:true,value:{cancel(){__voice.cancelled++},getVoices(){return [{name:'Swara',lang:'hi-IN'}]},speak(u){__voice.spoken.push({text:u.text,lang:u.lang,rate:u.rate});__voice.last=u;if(!__voice.deferSpeech)u.onend?.()}}});
  window.SpeechSynthesisUtterance=class{constructor(text){this.text=text}};""")
  r=page.goto(base.rstrip('/')+'/',wait_until='domcontentloaded',timeout=15000);print('HTTP',r.status)
  page.locator('#log p').first.wait_for(timeout=15000)
@@ -43,13 +43,13 @@ with sync_playwright() as p:
   assert g['micLabel']['scroll']<=g['micLabel']['client']+2,g
   assert not g['settings'],g
   print('VIEWPORT PASS',w,h,'mic',g['mic'],'input',g['input'],'language',g['language'],'topic bottom',round(max(t['bottom'] for t in g['topics'])))
-  if w in [320,390,768,1440]: page.screenshot(path=f'{out}/Aarohi-step3-{w}px.png',full_page=False,animations='disabled')
+  page.screenshot(path=f'{out}/Aarohi-step36-{w}px.png',full_page=False,animations='disabled')
  # Direct consent and stop behavior on emulated handset.
  page.set_viewport_size({'width':390,'height':844})
  page.locator('#mic').click()
  assert page.locator('#micConsentPanel').is_visible() and not page.locator('#voiceConsent').is_checked()
  assert page.evaluate('__voice.started')==0 and 'सहमति' in page.locator('#notice').inner_text()
- page.screenshot(path=f'{out}/Aarohi-step3-390px-consent.png',animations='disabled')
+ page.screenshot(path=f'{out}/Aarohi-step36-390px-consent.png',animations='disabled')
  page.locator('#voiceConsent').check()
  assert page.evaluate('__voice.started')==0
  page.locator('#mic').click()
@@ -89,6 +89,82 @@ with sync_playwright() as p:
  page.locator('#staffHome').click()
  assert page.locator('#reception').is_visible()
  print('PASS existing booking/navigation and notice movement; no intake, staff authentication or live external actions.')
+ # Reproduce the exact 450ms race at 320px. No real mic/audio is accessed.
+ page.set_viewport_size({'width':320,'height':640});page.evaluate('scrollTo(0,0)')
+ page.locator('#language').select_option('hi')
+ page.locator('#voicePrivacyToggle').click()
+ page.locator('#voiceConsent').check()
+ page.locator('#parentSettings > summary').click()
+ page.locator('#continuousConsent').check()
+ page.evaluate('__voice.deferSpeech=true')
+ page.locator('#repeat').click()
+ starts=page.evaluate('__voice.started')
+ page.evaluate("""()=>{__voice.last.onend();const q=document.querySelector('#question');q.value='School visit';q.dispatchEvent(new Event('input'));document.querySelector('#chat').requestSubmit()}""")
+ page.wait_for_timeout(750)
+ assert page.evaluate('__voice.started')==starts
+ assert 'आरोही से बात करें' in page.locator('#mic').inner_text()
+ print('PASS text submission cancels delayed continuous restart')
+ page.locator('#repeat').click()
+ page.evaluate("""()=>{__voice.last.onend();const q=document.querySelector('#question');q.value='Fees?';q.dispatchEvent(new Event('input'))}""")
+ page.wait_for_timeout(750)
+ assert page.evaluate('__voice.started')==starts
+ print('PASS typing before submission cancels delayed restart')
+ page.locator('#repeat').click()
+ page.evaluate('__voice.last.onend()')
+ page.evaluate("""()=>{const el=document.querySelector('#voiceConsent');el.checked=false;el.dispatchEvent(new Event('change'))}""")
+ page.wait_for_timeout(750)
+ assert page.evaluate('__voice.started')==starts
+ print('PASS revoking consent cancels delayed restart')
+ page.locator('#voiceConsent').check()
+ page.locator('#repeat').click()
+ assert 'बात खत्म करें' in page.locator('#mic').inner_text()
+ cancels=page.evaluate('__voice.cancelled')
+ page.locator('#voiceConsent').uncheck()
+ assert page.evaluate('__voice.cancelled')>cancels and 'आरोही से बात करें' in page.locator('#mic').inner_text()
+ print('PASS revocation during speech stops playback')
+ spoken=page.evaluate('__voice.spoken.length')
+ page.locator('#mute').click();page.locator('#repeat').click()
+ assert page.evaluate('__voice.spoken.length')==spoken and 'आवाज़ बंद' in page.locator('#notice').inner_text()
+ page.locator('#mute').click()
+ print('PASS mute keeps typed fallback available')
+ page.locator('#voiceConsent').check()
+ page.locator('#mic').click()
+ page.evaluate("()=>{__recognition.onerror({error:'not-allowed'})}")
+ assert 'ब्राउज़र में अनुमति' in page.locator('#notice').inner_text()
+ page.locator('#voiceConsent').uncheck()
+ print('PASS simulated browser denial keeps text fallback')
+ page.locator('#parentSettings > summary').click()
+ page.locator('#voicePrivacyToggle').click()
+ # Text reply must not move keyboard focus or jump; the visit-specific control is visible.
+ page.locator('#question').fill('School visit')
+ page.locator('#question').press('Enter')
+ page.locator('#replyJump').wait_for(state='visible')
+ page.wait_for_timeout(100)
+ assert page.evaluate("document.activeElement.id")=='question'
+ page.evaluate('scrollTo(0,0)')
+ g=page.evaluate("""()=>{const r=document.querySelector('#replyJump').getBoundingClientRect();return {height:innerHeight,bottom:r.bottom,top:r.top,scrollY:scrollY}}""")
+ assert g['bottom']<=g['height'] and g['top']>=0,g
+ assert 'विजिट' in page.locator('#replyJump').inner_text()
+ page.screenshot(path=f'{out}/Aarohi-step36-320px-answer-ready.png',animations='disabled')
+ page.locator('#replyJump').click()
+ assert page.evaluate('document.activeElement.id')=='transcriptTitle'
+ page.wait_for_timeout(350)
+ g2=page.evaluate("""()=>{const r=document.querySelector('#chatAction').getBoundingClientRect();return {top:r.top,bottom:r.bottom,height:innerHeight,scrollY:scrollY,hidden:document.querySelector('#chatAction').hidden}}""")
+ print('VISIT AFTER JUMP',g2)
+ assert not g2['hidden'] and g2['top']>=0 and g2['bottom']<=g2['height'],g2
+ page.screenshot(path=f'{out}/Aarohi-step36-320px-answer-visible.png',animations='disabled')
+ print('PASS 320px text answer and visit action discoverable; focus preserved until explicit navigation',g)
+ # Escape and focus restoration at desktop and mobile; utility navigation remains available.
+ for w,h in [(320,640),(1440,900)]:
+  page.set_viewport_size({'width':w,'height':h});page.locator('#mobileNavToggle').click()
+  page.locator('#desk').focus();page.keyboard.press('Escape')
+  assert page.locator('#mainNav').is_hidden() and page.evaluate('document.activeElement.id')=='mobileNavToggle'
+  for button,screen in [('desk','admin'),('knowledgeNav','knowledgePanel'),('roiNav','roiPanel'),('home','reception')]:
+   page.locator('#mobileNavToggle').click();page.locator('#'+button).focus();page.keyboard.press('Enter')
+   assert page.locator('#'+screen).is_visible() and page.locator('#mainNav').is_hidden()
+   assert page.evaluate('document.activeElement.id')=='mobileNavToggle'
+  print('PASS keyboard Escape, focus restoration and shared navigation',w)
+
  assert not errs,errs
  print('PAGE ERRORS',errs)
  b.close()
