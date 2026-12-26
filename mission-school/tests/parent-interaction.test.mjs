@@ -3,15 +3,15 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import vm from 'node:vm'
 const html=readFileSync('apps/web/index.html','utf8'),source=readFileSync('apps/web/app.js','utf8')
-async function parent(){
+async function parent({rejectText=null,storage={},chatState=()=>({})}={}){
  const timers=[],requests=[],speech=[],focus=[],scroll=[]
  let starts=0,activeRecognition,aborts=0,stops=0,cancels=0,active=0
- const dom=new Map([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],{checked:false,value:'',hidden:true,children:[],options:[],textContent:'',attrs:{},classList:{toggle(){}},replaceChildren(...args){this.children=args;this.options=args},append(...args){this.children.push(...args)},setAttribute(k,v){this.attrs[k]=v},scrollIntoView(){scroll.push(m[1])},focus(){focus.push(m[1])},click(){return this.onclick?.({preventDefault(){}})},querySelector(){return {textContent:''}}}]))
+ const dom=new Map([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],{checked:false,value:'',hidden:true,children:[],options:[],textContent:'',attrs:{},classList:{toggle(){}},replaceChildren(...args){this.children=args;this.options=args},append(...args){this.children.push(...args)},setAttribute(k,v){this.attrs[k]=v},scrollIntoView(){scroll.push(m[1])},focus(){focus.push(m[1])},reset(){},click(){return this.onclick?.({preventDefault(){}})},querySelector(){return {textContent:''}}}]))
  dom.get('reception').hidden=false;dom.get('language').value='hi';dom.get('intent').value='enquiry'
  const options={aiReady:false,sandbox:true,slots:[],families:['Mira Demo'],grades:['Class 5'],sessions:['2027–28'],stages:[]}
  const recognition=class{constructor(){activeRecognition=this;this.active=false}start(){assert.equal(active,0,'no duplicate active recognition');starts++;active++;this.active=true;this.onstart?.()}finish(){if(this.active){this.active=false;active--}this.onend?.()}abort(){aborts++;this.finish()}stop(){stops++;this.finish()}deny(){if(this.active){this.active=false;active--}this.onerror({error:'not-allowed'})}}
  const synth={speak(u){speech.push(u)},cancel(){cancels++},getVoices(){return [{lang:'hi-IN',name:'Swara'}]}}
- const ctx={console,crypto:{randomUUID:()=>String(Math.random())},localStorage:{removeItem(){}},sessionStorage:{},navigator:{userAgent:'mock',onLine:true},window:{scrollTo(){},speechSynthesis:synth,SpeechRecognition:recognition},SpeechSynthesisUtterance:class{constructor(text){this.text=text}},setTimeout:(fn,ms)=>timers.push({fn,ms}),document:{getElementById:id=>dom.get(id),querySelector:()=>({}),querySelectorAll:()=>[],createElement:()=>({})},Option:function(t,v){this.textContent=t;this.value=v},fetch:async(url,opt)=>{const body=opt?.body&&JSON.parse(opt.body);requests.push({url,body});return{ok:true,json:async()=>url.endsWith('/options')?options:url.endsWith('/chat')?{reply:'ठीक है',engine:'demo',state:{},...(body.history.at(-1).text==='School visit'?{action:'visit'}:{})}:{}}}}
+ const ctx={console,crypto:{randomUUID:()=>String(Math.random())},localStorage:{removeItem(){}},sessionStorage:storage,navigator:{userAgent:'mock',onLine:true},window:{scrollTo(){},speechSynthesis:synth,SpeechRecognition:recognition},SpeechSynthesisUtterance:class{constructor(text){this.text=text}},setTimeout:(fn,ms)=>timers.push({fn,ms}),document:{getElementById:id=>dom.get(id),querySelector:()=>({}),querySelectorAll:()=>[],createElement:()=>({children:[],append(...args){this.children.push(...args)}})},Option:function(t,v){this.textContent=t;this.value=v},fetch:async(url,opt)=>{const body=opt?.body&&JSON.parse(opt.body);requests.push({url,body});if(url.endsWith('/chat')&&body.history.at(-1).text===rejectText)return{ok:false,status:400,json:async()=>({error:'rejected sensitive input: '+rejectText})};return{ok:true,json:async()=>url.endsWith('/options')?options:url.endsWith('/chat')?{reply:'ठीक है',engine:'demo',state:chatState(body),...(body.history.at(-1).text==='School visit'?{action:'visit'}:body.history.at(-1).text==='Fees?'?{knowledge:[{approval:'pending-approval'}]}:body.history.at(-1).text==='counsellor'?{action:'counsellor',handoff:true}:{knowledge:[{approval:'demo-approved'}]})}:{}}}}
  vm.createContext(ctx);vm.runInContext(source,ctx);await new Promise(r=>setImmediate(r))
  const type=async text=>{dom.get('question').value=text;dom.get('question').oninput();await dom.get('chat').onsubmit({preventDefault(){}})}
  const consent=()=>{dom.get('voiceConsent').checked=true;dom.get('voiceConsent').onchange();dom.get('continuousConsent').checked=true;dom.get('continuousConsent').onchange()}
@@ -126,4 +126,86 @@ test('manual replay of a typed answer is playback-only even with continuous cons
  const f=await parent();f.consent();await f.type('Fees?');const before=f.speech.length
  f.dom.get('repeat').click();const chunks=f.speech.slice(before);assert.ok(chunks.length)
  f.finish(chunks);f.drain();assert.equal(f.starts(),0)
+})
+
+test('primary voice consent opens from the mic only; settings helper appears at appropriate stages and denial revokes consent',async()=>{
+ const f=await parent();const el=id=>f.dom.get(id)
+ assert.equal(el('voicePrivacyToggle').hidden,true);assert.equal(el('micConsentPanel').hidden,true)
+ assert.equal(el('voiceConsent').checked,false);assert.equal(el('continuousConsent').checked,false)
+ await el('mic').click();assert.equal(f.starts(),0);assert.equal(el('micConsentPanel').hidden,false)
+ assert.equal(el('voicePrivacyToggle').hidden,false);assert.equal(el('mic').attrs['aria-expanded'],'true')
+ f.consent();assert.equal(f.starts(),0)
+ await el('mic').click();assert.equal(f.starts(),1);assert.equal(el('micConsentPanel').hidden,true)
+ assert.equal(el('voicePrivacyToggle').hidden,false)
+ f.recognition().deny();f.drain();assert.equal(f.starts(),1);assert.equal(f.active(),0)
+ assert.equal(el('voiceConsent').checked,false);assert.equal(el('continuousConsent').checked,false)
+ assert.equal(el('micConsentPanel').hidden,false);assert.equal(el('voicePrivacyToggle').hidden,false)
+ await el('mic').click();assert.equal(f.starts(),1,'denial must require fresh explicit consent')
+ f.consent();assert.equal(f.starts(),1);await el('mic').click();assert.equal(f.starts(),2)
+})
+test('transcript badge reflects source status or offered action without claiming a booking or connection',async()=>{
+ const f=await parent();const badge=()=>f.dom.get('log').children.at(-1).children[0]?.textContent
+ await f.type('Fees?');assert.equal(badge(),'स्कूल से पुष्टि करें')
+ await f.type('School visit');assert.equal(badge(),'विजिट फॉर्म उपलब्ध')
+ await f.type('counsellor');assert.equal(badge(),'स्टाफ से बात करने का विकल्प')
+ await f.type('Admission process');assert.equal(badge(),'डेमो जानकारी')
+ assert.ok(f.requests.every(x=>!['/api/intake','/api/handoff','/api/book'].includes(x.url)))
+})
+
+test('HTTP 400 private input clears pending offer and shows fixed localized OTP safety guidance without echo or history',async()=>{
+ const rejected='Synthetic private test marker'
+ for(const lang of ['hi','hinglish','en']){
+  const f=await parent({rejectText:rejected});const el=id=>f.dom.get(id)
+  el('language').value=lang
+  await f.type('School visit')
+  assert.equal(el('chatAction').hidden,false)
+  const rendered=JSON.stringify(el('log').children)
+  await f.type(rejected)
+  assert.match(el('notice').textContent,/OTP/);assert.match(el('notice').textContent,/PIN/);assert.match(el('notice').textContent,/bank|बैंक/i)
+  assert.doesNotMatch(el('notice').textContent,/Synthetic private test marker/)
+  assert.equal(el('question').value,'');assert.equal(el('chatAction').hidden,true);assert.equal(el('replyJump').hidden,true)
+  assert.equal(JSON.stringify(el('log').children),rendered,'rejected turn never enters transcript')
+  el('chatAction').click()
+  assert.ok(f.requests.every(x=>!['/api/intake','/api/handoff','/api/book'].includes(x.url)))
+  await f.type('Fees?')
+  const h=f.requests.filter(x=>x.url.endsWith('/chat')).at(-1).body.history
+  assert.ok(h.every(turn=>turn.text!==rejected),'rejected input must not be replayed')
+ }
+})
+
+test('opt-in tab memory persists validated refusal state across refresh and removes it when disabled, cleared or reset',async()=>{
+ const storage={}
+ const chatState=body=>body.history.at(-1).text==='Stop messages'?{contactBlocked:true,contactBlockReason:'optout',untrustedExtra:'never retain me'}:body.state
+ const first=await parent({storage,chatState})
+ first.dom.get('memory').checked=true;first.dom.get('memory').onchange()
+ await first.type('Stop messages')
+ let saved=JSON.parse(storage.agyanContext)
+ assert.equal(saved.contactBlocked,true);assert.equal(saved.contactBlockReason,'optout');assert.equal(saved.untrustedExtra,undefined)
+ const refreshed=await parent({storage,chatState})
+ assert.equal(refreshed.dom.get('memory').checked,true)
+ await refreshed.type('Fees?')
+ const sent=refreshed.requests.filter(x=>x.url.endsWith('/chat')).at(-1).body.state
+ assert.equal(sent.contactBlocked,true);assert.equal(sent.contactBlockReason,'optout')
+ refreshed.dom.get('memory').checked=false;refreshed.dom.get('memory').onchange()
+ assert.equal(storage.agyanChat,undefined);assert.equal(storage.agyanContext,undefined)
+ await refreshed.type('Fees?')
+ assert.equal(refreshed.requests.filter(x=>x.url.endsWith('/chat')).at(-1).body.state.contactBlocked,true,'memory off does not undo safety within current tab')
+ assert.equal(storage.agyanContext,undefined)
+ const clean=await parent({storage,chatState});assert.equal(clean.dom.get('memory').checked,false)
+ await clean.type('Fees?');assert.equal(clean.requests.filter(x=>x.url.endsWith('/chat')).at(-1).body.state.contactBlocked,undefined)
+ for(const action of ['clear','reset']){
+  const f=await parent({storage,chatState});f.dom.get('memory').checked=true;f.dom.get('memory').onchange()
+  await f.type('Stop messages');assert.equal(JSON.parse(storage.agyanContext).contactBlocked,true)
+  f.dom.get(action).click();assert.equal(storage.agyanChat,undefined,action);assert.equal(storage.agyanContext,undefined,action)
+  await f.type('Fees?');assert.equal(f.requests.filter(x=>x.url.endsWith('/chat')).at(-1).body.state.contactBlocked,undefined,action)
+ }
+})
+test('restored contact memory rejects non-boolean values and restricts block reasons',async()=>{
+ for(const [blocked,reason,wantBlocked,wantReason] of [['true','optout',false,null],[false,'erase',false,null],[true,'unexpected private value',true,'optout'],[true,'closure',true,'closure']]){
+  const storage={agyanChat:'[]',agyanContext:JSON.stringify({contactBlocked:blocked,contactBlockReason:reason})}
+  const f=await parent({storage,chatState:body=>body.state});await f.type('Fees?')
+  const state=f.requests.filter(x=>x.url.endsWith('/chat')).at(-1).body.state
+  assert.equal(state.contactBlocked,wantBlocked);assert.equal(state.contactBlockReason,wantReason)
+  const saved=JSON.parse(storage.agyanContext);assert.equal(saved.contactBlocked,wantBlocked);assert.equal(saved.contactBlockReason,wantReason)
+ }
 })

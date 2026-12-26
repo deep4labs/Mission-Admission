@@ -44,12 +44,18 @@ with sync_playwright() as p:
   assert not g['settings'],g
   print('VIEWPORT PASS',w,h,'mic',g['mic'],'input',g['input'],'language',g['language'],'topic bottom',round(max(t['bottom'] for t in g['topics'])))
   page.screenshot(path=f'{out}/Aarohi-step36-{w}px.png',full_page=False,animations='disabled')
+ def open_consent():
+  if page.locator('#micConsentPanel').is_hidden():
+   if page.locator('#voicePrivacyToggle').is_visible(): page.locator('#voicePrivacyToggle').click()
+   else: page.locator('#mic').click()
+  assert page.locator('#micConsentPanel').is_visible()
  # Direct consent and stop behavior on emulated handset.
  page.set_viewport_size({'width':390,'height':844})
  page.locator('#mic').click()
  assert page.locator('#micConsentPanel').is_visible() and not page.locator('#voiceConsent').is_checked()
  assert page.evaluate('__voice.started')==0 and 'सहमति' in page.locator('#notice').inner_text()
  page.screenshot(path=f'{out}/Aarohi-step36-390px-consent.png',animations='disabled')
+ open_consent()
  page.locator('#voiceConsent').check()
  assert page.evaluate('__voice.started')==0
  page.locator('#mic').click()
@@ -58,6 +64,7 @@ with sync_playwright() as p:
  page.locator('#mic').click()
  assert page.evaluate('__voice.stopped')>=1 and 'आरोही से बात करें' in page.locator('#mic').inner_text()
  assert 'रुकी' in page.locator('#voiceStatus').inner_text()
+ open_consent()
  page.locator('#voiceConsent').uncheck()
  assert page.evaluate('__voice.started')==1
  assert page.locator('#continuousConsent').is_checked()==False
@@ -92,7 +99,7 @@ with sync_playwright() as p:
  # Reproduce the exact 450ms race at 320px. No real mic/audio is accessed.
  page.set_viewport_size({'width':320,'height':640});page.evaluate('scrollTo(0,0)')
  page.locator('#language').select_option('hi')
- page.locator('#voicePrivacyToggle').click()
+ open_consent()
  page.locator('#voiceConsent').check()
  page.locator('#parentSettings > summary').click()
  page.locator('#continuousConsent').check()
@@ -120,10 +127,12 @@ with sync_playwright() as p:
  page.wait_for_timeout(750)
  assert page.evaluate('__voice.started')==starts
  print('PASS revoking consent cancels delayed restart')
+ open_consent()
  page.locator('#voiceConsent').check()
  page.locator('#repeat').click()
  assert 'बात खत्म करें' in page.locator('#mic').inner_text()
  cancels=page.evaluate('__voice.cancelled')
+ open_consent()
  page.locator('#voiceConsent').uncheck()
  assert page.evaluate('__voice.cancelled')>cancels and 'आरोही से बात करें' in page.locator('#mic').inner_text()
  print('PASS revocation during speech stops playback')
@@ -132,10 +141,13 @@ with sync_playwright() as p:
  assert page.evaluate('__voice.spoken.length')==spoken and 'आवाज़ बंद' in page.locator('#notice').inner_text()
  page.locator('#mute').click()
  print('PASS mute keeps typed fallback available')
+ open_consent()
  page.locator('#voiceConsent').check()
  page.locator('#mic').click()
  page.evaluate("()=>{__recognition.onerror({error:'not-allowed'})}")
  assert 'ब्राउज़र में अनुमति' in page.locator('#notice').inner_text()
+ assert not page.locator('#voiceConsent').is_checked() and not page.locator('#continuousConsent').is_checked()
+ open_consent()
  page.locator('#voiceConsent').uncheck()
  print('PASS simulated browser denial keeps text fallback')
  page.locator('#voiceLab > summary').click()
@@ -146,12 +158,14 @@ with sync_playwright() as p:
  page.evaluate('__voice.last.onend()')
  page.wait_for_timeout(750)
  assert page.evaluate('__voice.started')==starts
+ open_consent()
  page.locator('#voiceConsent').check()
  page.locator('#continuousConsent').check()
  page.locator('#probeSpeak').click()
  page.evaluate('__voice.last.onend()')
  page.wait_for_timeout(750)
  assert page.evaluate('__voice.started')==starts
+ open_consent()
  page.locator('#voiceConsent').uncheck()
  print('PASS diagnostic playback does not reopen mic with consent OFF or ON')
  page.locator('#parentSettings > summary').click()

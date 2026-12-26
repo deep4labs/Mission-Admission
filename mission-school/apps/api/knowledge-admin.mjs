@@ -47,7 +47,7 @@ export function knowledgeAdmin(pg){
   // a changed pending revision, withhold the original instead of silently
   // falling back to a superseded fact. Default catalogue stays local.
   async resolve(turn,history,language){
-   if(turn.action||['privacy','urgent','stop','social','human','clarify','complaint','followup'].includes(turn.kind))return turn
+   if(turn.safetyProtected||turn.state?.contactBlocked||turn.action||['privacy','urgent','stop','social','human','clarify','complaint','followup'].includes(turn.kind))return turn
    const query=normalizeGuardian(history.at(-1)?.text)
    let rows
    try{if(!cache||cache.until<Date.now())cache={until:Date.now()+30000,rows:await overrides()};rows=cache.rows}catch{return turn}

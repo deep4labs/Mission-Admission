@@ -142,7 +142,7 @@ export function build(env=process.env,dependencies={}){
  }
  if(op==='chat'){
  ensure(languages.includes(b.language)&&Array.isArray(b.history)&&b.history.length<=20&&b.history.at(-1)?.role==='user')
- ensure(b.history.every(t=>['user','model'].includes(t?.role)&&typeof t.text==='string'&&t.text.trim()&&t.text.length<=800&&!/@|(?:\d[ .-]*){7}/.test(t.text)),'Use demo questions only')
+ ensure(b.history.every(t=>['user','model'].includes(t?.role)&&typeof t.text==='string'&&t.text.trim()&&t.text.length<=800&&!/@|(?:\d[ .-]*){7}/.test(t.text)&&!(t.role==='user'&&/(?:\botp\b|\b(?:upi|bank|card) pin\b|ओटीपी|यूपीआई पिन|बैंक पिन)/iu.test(t.text)&&/[0-9०-९]{4,6}/u.test(t.text))),'Use demo questions only. Do not share OTP, PIN, bank or card details.')
  const turn=await knowledge.resolve(receptionTurn(b.history,b.language,b.state||{}),b.history,b.language)
  // Consent is independent of intake/storage consent. Only the fixed adult demo
  // FAQ question can be sent externally, and only with two explicit booleans.

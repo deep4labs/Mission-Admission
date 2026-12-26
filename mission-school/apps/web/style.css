@@ -384,3 +384,14 @@ main:has(#reception:not([hidden])){background:linear-gradient(155deg,#faf8f5,#fb
 #reception #replyJump{display:block;width:100%;min-height:44px;margin:6px 0 0;padding:7px 10px;color:#0b5f61;background:#e0f6f1;border-color:#a4d8ce;font-size:14px;white-space:normal}
 #reception #transcriptTitle:focus-visible{outline:2px solid var(--parent-teal);outline-offset:3px}
 @media(min-width:901px){#reception #replyJump{display:none}}
+
+/* Parent reception polish: four equally weighted topics, transcript source and session controls. */
+#reception .voice-permission-row{min-height:24px;margin:6px 0;justify-content:center;text-align:center}
+#reception .voice-permission-row:has(button:not([hidden])){justify-content:space-between;text-align:start}
+#reception .primary-topics{padding-bottom:8px}
+#reception #chips .topic-visit{background:#fff;border-color:var(--parent-line);color:var(--parent-navy)}
+#reception #chips button:hover,#reception #chips .topic-visit:hover{background:#edf2ff;border-color:#90b0f9}
+#reception #log p .reply-badge{display:table;margin-top:8px;padding:3px 7px;border:1px solid #cbd5e1;border-radius:999px;background:#fff;color:#475569;font-size:11px;font-weight:650;line-height:1.35;white-space:normal}
+#reception .session-controls{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:5px 14px 8px;border-top:1px solid var(--parent-line);margin-top:8px;background:#faf8f5}
+#reception .session-controls .remember{margin:0;flex:1 1 170px;min-height:44px;font-size:13px}
+#reception .session-controls #clear{margin:0;min-height:44px;font-size:13px;color:#475569}

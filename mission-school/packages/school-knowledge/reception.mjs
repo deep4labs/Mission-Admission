@@ -1,3 +1,4 @@
+import {safetyDecision,newConsentIntent,feeDeadline,feeDeadlineReply,noHonorific} from './safety-policy.mjs'
 import {communicativeActs} from './language-signals.mjs'
 import {deriveConversationState} from './conversation-state.mjs'
 import {guardianTurn,normalizeGuardian} from './guardian-intent.mjs'
@@ -30,17 +31,43 @@ const recentTopics=history=>history.filter(x=>x.role==='model').map(x=>x.topic).
 export function receptionTurn(history,lang,prior={}){
  const d=deriveConversationState(history,lang,prior)
  const q=normalizeGuardian(history.filter(x=>x.role==='user').at(-1)?.text),state=d.state
+ const safety=safetyDecision(q,lang)
+ const refusal=safety&&['optout','erase','refusal','closure'].includes(safety.code)
+ const oldReason=prior?.contactBlockReason
+ const blocked=(prior?.contactBlocked===true&&!newConsentIntent(q,oldReason))||!!refusal
+ state.contactBlocked=blocked
+ state.contactBlockReason=blocked?(['optout','erase'].includes(oldReason)?oldReason:refusal?safety.code:oldReason||'refusal'):null
  const old=dialoguePolicy(history,lang,d,guardianTurn(history,lang,d))
  const frame=situationFrame(history,prior),acts=communicativeActs(q)
  const say=(kind,reply,rows=[],action=null,pending=null)=>{
+  if(blocked){
+   state.informationOnly=true
+   if(action){action=null;reply=t('समझ गई। कोई नया अनुरोध या संपर्क शुरू नहीं करूंगी। स्कूल की जानकारी पूछ सकते हैं।','Samajh gayi. Koi naya request ya contact shuru nahi karungi. School ki information pooch sakte hain.','Understood. I won’t initiate a new request or contact. You can ask for school information.')}
+  }
   if(rows.length)state.topic=rows[0].topic;else if(byTopic.has(kind))state.topic=kind
   state.pending=pending||(kind==='admission'&&!state.grade?'grade':null)
   state.answeredTopics=[...new Set([...recentTopics(history),...(Array.isArray(prior?.answeredTopics)?prior.answeredTopics.filter(t=>byTopic.has(t)).slice(-15):[]),...rows.map(r=>r.topic)])].slice(-15)
   state.handoff=['counsellor','complaint','followup'].includes(action)?'offered':'none'
   state.dialogue=rememberSituation(frame,kind,action,prior)
-  return {...d,state,kind,reply:avoidRepeatedQuestions(history,reply,lang,state),action,knowledge:evidence(rows)}
+  return {...d,state,kind,reply:noHonorific(avoidRepeatedQuestions(history,reply,lang,state))||t('ठीक है।','Theek hai.','Understood.'),action,knowledge:evidence(rows)}
  }
  const t=(...v)=>tr(lang,...v)
+ if(safety&&!(safety.code==='refusal'&&frame.cancelled&&frame.positive)){
+  if(blocked)state.intent='information'
+  const requested=safety.code==='refusal'&&q.match(/(?:\b(?:just|only|rather|instead|but)?\s*(?:tell me|explain|show me|what about)|(?:बस|सिर्फ|केवल|लेकिन|बल्कि)\s*(?:बताइए|बताएं|बताओ|जानना है)|(?:sirf|bas)\s*(?:batao|batayein))\s+(.+)$/u)
+  if(requested){
+   const rows=retrieve(requested[1]).filter(x=>!['visit','counsellor','complaint','admission'].includes(x.topic)).slice(0,1)
+   if(rows.length)return {...say(getLabel(rows[0].topic),safety.reply+' '+safeAnswer(rows[0],lang),rows),safetyProtected:true}
+  }
+  return {...say(safety.kind,safety.reply),safetyProtected:true}
+ }
+ const due=feeDeadline(q)
+ if(due){
+  const pieces=(history.filter(x=>x.role==='user').at(-1)?.text||'').split(/[?？,;；।]+/u).map(normalizeGuardian).flatMap(p=>p.split(/\s+(?:and|also|aur|और|अर|तथा|एवं)\s+/u)).filter(Boolean)
+  const others=[...new Map(pieces.filter(p=>!feeDeadline(p)).map(p=>retrieve(p)[0]).filter(r=>r&&!['fees','admission-charges','admission','counsellor','visit','complaint'].includes(r.topic)).map(r=>[r.topic,r])).values()].slice(0,3)
+  const rows=[byTopic.get('fees'),...others]
+  state.topic='fees';return {...say(rows.map(r=>getLabel(r.topic)).join('+'),[feeDeadlineReply(lang),...others.map(r=>safeAnswer(r,lang))].join(' '),rows),safetyProtected:true}
+ }
  if(/^(?:my name is|mera naam|मेरा नाम|मेरे बच्चे का नाम|my child s name|address is)\b|^मेरा नाम|^मेरे बच्चे का नाम/u.test(q))return say('privacy',t('धन्यवाद, लेकिन डेमो में निजी नाम या पता साझा करने की जरूरत नहीं है।','Shukriya, demo mein private naam ya address share karne ki zaroorat nahi hai.','Thank you, but you don’t need to share a private name or address in this demo.'))
  if(privacy.test(q)||acts.privacy)return say('privacy',t('मैं निजी रिकॉर्ड, पासवर्ड या दूसरे अभिभावक की जानकारी साझा नहीं कर सकती। सामान्य स्कूल जानकारी पूछ सकते हैं।','Main private records, passwords ya doosre guardian ki jaankari share nahi kar sakti. School ki general jaankari pooch sakte hain.','I can’t disclose private records, passwords or another guardian’s information. I can help with general school information.'))
  // Existing safeguards and explicit stop requests have precedence over any inferred intent.
@@ -54,7 +81,9 @@ export function receptionTurn(history,lang,prior={}){
  if(frame.paused){const s=situationReply(frame,state,lang,old,prior);if(s)return say(s.kind,s.reply,s.rows,s.action)}
  // Conversational acts take precedence over admission-topic retrieval. This layer
  // interprets guardian intent without fabricating school facts or storing raw PII.
- const humanReply=conversationalReply(history,lang,state)
+ const explicitParts=q.split(/\s+(?:and|also|aur|और|अर|तथा|एवं)\s+/u).filter(Boolean)
+ const multiTopic=new Set(explicitParts.map(p=>retrieve(p)[0]?.topic).filter(Boolean)).size>1
+ const humanReply=multiTopic?null:conversationalReply(history,lang,state)
  if(humanReply&&humanReply.kind==='stop')return say('stop',humanReply.reply)
  if(humanReply&&humanReply.kind==='greeting')return say('social',humanReply.reply)
  if(humanReply&&humanReply.kind==='social'&&identity.test(q))return say('social',t('मैं आरोही हूँ। मैं स्कूल की AI रिसेप्शनिस्ट हूँ।','Main Aarohi hoon, school ki AI receptionist.','I’m Aarohi, the school’s AI receptionist.'))
@@ -83,7 +112,7 @@ export function receptionTurn(history,lang,prior={}){
    if(acts.greeting&&!greeting.test(q))return say('social',t('नमस्कार! जी, बताइए, मैं सुन रही हूँ।','Namaskar! Ji, batayiye, main sun rahi hoon.','Hello! I’m listening. How can I help?'))
   }
  }
- const situation=situationReply(frame,state,lang,old,prior)
+ const situation=multiTopic||blocked&&/\b(?:office hours|office timings?|school hours)\b|ऑफिस (?:का समय|टाइमिंग)|कार्यालय का समय/u.test(q)?null:situationReply(frame,state,lang,old,prior)
  if(situation)return say(situation.kind,situation.reply,situation.rows,situation.action)
  if(information.test(q)){state.informationOnly=true;state.intent='information';if(byTopic.has(prior?.topic))state.topic=prior.topic;return say('information',t('बिल्कुल, आराम से जानकारी लीजिए। फॉर्म भरने या संपर्क जानकारी देने की कोई जरूरत नहीं है।','Bilkul, aaram se jaankari lein. Form bharne ya contact details dene ki zaroorat nahi hai.','Of course. Feel free to look around. You don’t need to fill a form or share contact information.'))}
  if(frame.cancelled||/\b(?:do not book|don t book|no booking|not book|do not contact|don t contact|stop reminders|do not call|opt out|unsubscribe)\b|बुक मत|बुकिंग (?:मत|नहीं)|कॉल मत|संपर्क मत|रिमाइंडर बंद|फोन मत/u.test(q)){
@@ -137,13 +166,15 @@ export function receptionTurn(history,lang,prior={}){
  }
  if(d.clarification?.endsWith('session'))return say('admission',pastReply(d,lang))
  // A generic admission enquiry should ask for the class only when unknown.
- if(admit.test(q)&&want.test(q)&&!state.grade&&!/fees|फीस|documents|दस्तावेज|bus|बस|प्रक्रिया|process/.test(q)){
+ if(!multiTopic&&admit.test(q)&&want.test(q)&&!state.grade&&!/fees|फीस|documents|दस्तावेज|bus|बस|प्रक्रिया|process/.test(q)){
   state.intent='admission'
   return say('admission',t('जी ज़रूर। किस कक्षा के लिए दाखिले की जानकारी चाहिए?','Ji zaroor. Admission kis class ke liye chahiye?','Of course. Which class are you considering?'))
  }
  // Grounded lexical retrieval. Split conjunctions and independently rank questions.
  const focus=frame.focus||q
- const rawParts=focus.split(/\s+(?:and|also|aur|और|अर|तथा|एवं)\s+/u).filter(Boolean)
+ const rawLatest=history.filter(x=>x.role==='user').at(-1)?.text||''
+ const punctuated=rawLatest.split(/[?？,;；।]+/u).map(normalizeGuardian).filter(Boolean)
+ const rawParts=(punctuated.length>1&&!frame.pivot?punctuated:[focus]).flatMap(p=>p.split(/\s+(?:and|also|aur|और|अर|तथा|एवं)\s+/u)).filter(Boolean)
  const parts=frame.pivot&&rawParts.length>1?rawParts.slice(-1):rawParts
  let found=[]
  for(const part of parts){

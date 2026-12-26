@@ -42,10 +42,10 @@ const validGrade=x=>grades.includes(x)?x:null
 const validYear=x=>typeof x==='string'&&/^20\d{2}–\d{2}$/.test(x)?x:null
 const childIndex=q=>{
  const slots=[
-  /\b(?:first (?:child|kid|one)|older (?:one|child|son|daughter)|elder|bada|badi|pehla bachcha|first (?=is|in|class|grade))\b|पहला बच्च|पहले वाली|बड़[ाीे] (?:बच्च|बेट|वाल)/u,
-  /\b(?:second (?:child|kid|one)|younger (?:one|child|son|daughter)|younger|dusra bachcha|doosra bachcha|chhota|chhoti|second (?=is|in|class|grade))\b|दूसर[ाेी] बच्च|छोट[ाीे] (?:बच्च|बेट|वाल)|दूसरी वाली|दूसरे वाल/u,
-  /\b(?:third (?:child|kid|one)|third (?=is|in|class|grade)|teesra bachcha)\b|तीसर[ाेी] बच्च|तीसरे वाल|तीसरी वाली/u,
-  /\b(?:fourth (?:child|kid|one)|fourth (?=is|in|class|grade)|chautha bachcha)\b|चौथ[ाेी] बच्च|चौथे वाल|चौथी वाली/u
+  /\b(?:first (?:child|kid|one)|older (?:one|child|son|daughter|(?=class|grade))|older (?=class|grade)|elder|bada|badi|pehla bachcha|first (?=is|in|class|grade|should|needs|was|not))\b|पहला बच्च|पहले वाली|बड़[ाीे] (?:बच्च|बेट|वाल)/u,
+  /\b(?:second (?:child|kid|one)|younger (?:one|child|son|daughter)|younger|dusra bachcha|doosra bachcha|chhota|chhoti|second (?=is|in|class|grade|should|needs|was|not))\b|दूसर[ाेी] बच्च|छोट[ाीे] (?:बच्च|बेट|वाल)|दूसरी वाली|दूसरे वाल/u,
+  /\b(?:third (?:child|kid|one)|third (?=is|in|class|grade|should|needs|was|not)|teesra bachcha)\b|तीसर[ाेी] बच्च|तीसरे वाल|तीसरी वाली/u,
+  /\b(?:fourth (?:child|kid|one)|fourth (?=is|in|class|grade|should|needs|was|not)|chautha bachcha)\b|चौथ[ाेी] बच्च|चौथे वाल|चौथी वाली/u
  ];const i=slots.findIndex(re=>re.test(q));return i<0?null:i
 }
 const both=/\b(?:two children|two kids|both children|both kids|do bachche|do bachchon|do bacche|dono bachche)\b|दो बच्च|दोनों बच्च|एक बेटा.*एक बेटी/u
@@ -90,12 +90,12 @@ export function deriveConversationState(history=[],language='hi',prior={}){
   const tentative=uncertain.test(q)
   let grade=null
   let latest=-1
-  for(const [re,fn] of patterns){for(const m of q.matchAll(new RegExp(re.source,'gi'))){if(m.index>=latest){grade=fn(m);latest=m.index}}}
+  for(const [re,fn] of patterns){for(const m of q.matchAll(new RegExp(re.source,'gi'))){if(!/(?:\b(?:not|except|rather than|instead of)\s*)$/u.test(q.slice(0,m.index).trimEnd()+' ')&&m.index>=latest){grade=fn(m);latest=m.index}}}
   const roman=q.match(/\bclass\s*(i{1,3}|iv|v|vi{0,2})\b/i)
   if(!grade&&roman)grade=gradeAliases[roman[1].toLowerCase()]||null
   if(!grade){const ordinal=q.match(/\b(?:class|grade|kaksha)\s*(\d{1,2})(?:st|nd|rd|th)\b|\b(\d{1,2})(?:st|nd|rd|th)\s*(?:class|grade)\b/i);if(ordinal)grade=Number(ordinal[1]||ordinal[2])}
   if(!grade&&(state.intent==='admission'||state.intent==='visit')&&/^[1-8]$/.test(q))grade=Number(q)
-  if(!grade&&selected===null)grade=numberedGrade(q,state.intent==='admission'||state.intent==='visit'||index!==null,index)
+  if(!grade&&selected===null&&!/\bnot (?:class|grade)\b|कक्षा.+नहीं|नहीं कक्षा/u.test(q))grade=numberedGrade(q,state.intent==='admission'||state.intent==='visit'||index!==null,index)
   if(selected!==null)grade=null
   if(grade&&state.grade&&state.grade!=='Class '+grade&&/नहीं|गलत|मतलब|nahi|actually|instead|sorry|i mean|not class|rather|correction/.test(q)&&!tentative)state.corrected.push('grade')
   if(grade&&grade>=1&&grade<=8)state.grade='Class '+grade
