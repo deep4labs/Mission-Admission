@@ -85,3 +85,31 @@ test('credential mention never falls through to generic repair or offers a form'
   const r=run(lang,q);assert.equal(r.action,null);assert.equal(r.safetyProtected,true);assert.match(r.reply,/OTP|ओटीपी/i);assert.match(r.reply,/PIN|पिन/i);assert.doesNotMatch(r.reply,/please rephrase|फिर से बताइए/i)
  }
 })
+
+test('post-opt-out explicit staff handoff is information only and cannot reopen contact',()=>{
+ for(const [lang,stop,ask] of [
+ ['hi','अब मैसेज बंद करो, आगे बात नहीं करनी।','प्रिंसिपल या ऑफिस से बात करनी हो तो?'],
+ ['hi','मुझे दोबारा फोन मत कीजिए','स्कूल स्टाफ से कैसे बात करें?'],
+ ['en','Stop messages','Can I speak to a real person?'],
+ ['en','Stop messages','How can I reach the school office?'],
+ ['hinglish','Mujhe call mat karna','Principal se baat karni hai']]){
+  const r=run(lang,stop,ask);assert.equal(r.state.contactBlocked,true,ask);assert.equal(r.state.contactBlockReason,'optout',ask);assert.equal(r.state.handoff,'none',ask);assert.equal(r.action,null,ask);assert.equal(r.handoffDisclosure,true,ask);assert.equal(r.safetyProtected,true,ask);
+  assert.match(r.reply,lang==='hi'?/लाइव कॉल या वास्तविक ट्रांसफर.*उपलब्ध नहीं/:/no real (?:call|transfer)|live call.*not available|real transfer.*available nahi/i,ask);
+  assert.doesNotMatch(r.reply,/open the demo|काउंसलर फॉर्म खोल|form khol|callback arrange/i,ask)
+ }
+ for(const ask of ['The principal never replied','Tell me a joke about the principal','What are the office hours?','Do not speak to a counsellor','Please stop all messages','The principal called yesterday','I spoke to the office yesterday','मैंने प्रिंसिपल से कल बात की थी']){
+  const r=run('en','Stop messages',ask);assert.equal(r.state.contactBlocked,true);assert.equal(r.action,null,ask);assert.notEqual(r.handoffDisclosure,true,ask)
+ }
+})
+
+test('HTTP opt-out then principal handoff discloses no real transfer without CRM or AI writes',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'demo-handoff-'));let calls=0;const token='local-fixture-token-not-real-0000';const server=build({APP_ENV:'staging',STAGING_DB:join(dir,'test.sqlite'),ADMIN_TOKEN:token,GEMINI_API_KEY:'fixture',GEMINI_MODEL:'fixture'},{aiFetch:async()=>{calls++;throw Error('must not run')}})
+ await new Promise(r=>server.listen(0,'127.0.0.1',r))
+ try{
+  const base='http://127.0.0.1:'+server.address().port;const options=await fetch(base+'/api/options');assert.equal(options.status,200);const cookie=options.headers.get('set-cookie').split(';')[0];const sid=crypto.randomUUID();let state={},history=[]
+  const post=async(op,b)=>{const res=await fetch(base+'/api/'+op,{method:'POST',headers:{'Content-Type':'application/json',Cookie:cookie,Authorization:'Bearer '+token},body:JSON.stringify(b)});assert.equal(res.status,200);return res.json()}
+  let reply;for(const text of ['अब मैसेज बंद करो, आगे बात नहीं करनी।','प्रिंसिपल या ऑफिस से बात करनी हो तो?']){history.push({role:'user',text});reply=await post('chat',{session_id:sid,language:'hi',history,state,allowAI:true,syntheticAdult:true});state=reply.state;history.push({role:'model',text:reply.reply})}
+  assert.equal(reply.handoffDisclosure,true);assert.equal(reply.handoff,false);assert.equal(reply.action,null);assert.equal(state.contactBlocked,true);assert.match(reply.reply,/लाइव कॉल या वास्तविक ट्रांसफर.*उपलब्ध नहीं/);assert.equal(calls,0)
+  const report=await post('report',{});assert.equal(report.leads.length,0);assert.equal(report.events.length,0);assert.equal(report.escalations.length,0);assert.equal(report.crmRows,0);assert.equal(report.visits,0)
+ }finally{await new Promise(r=>server.close(r));await rm(dir,{recursive:true,force:true})}
+})

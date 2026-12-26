@@ -2,8 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import vm from 'node:vm'
+import {receptionTurn} from '../packages/school-knowledge/reception.mjs'
 const html=readFileSync('apps/web/index.html','utf8'),source=readFileSync('apps/web/app.js','utf8')
-async function parent({rejectText=null,storage={},chatState=()=>({})}={}){
+async function parent({rejectText=null,storage={},chatState=()=>({}),chatReply=null}={}){
  const timers=[],requests=[],speech=[],focus=[],scroll=[]
  let starts=0,activeRecognition,aborts=0,stops=0,cancels=0,active=0
  const dom=new Map([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],{checked:false,value:'',hidden:true,children:[],options:[],textContent:'',attrs:{},classList:{toggle(){}},replaceChildren(...args){this.children=args;this.options=args},append(...args){this.children.push(...args)},setAttribute(k,v){this.attrs[k]=v},scrollIntoView(){scroll.push(m[1])},focus(){focus.push(m[1])},reset(){},click(){return this.onclick?.({preventDefault(){}})},querySelector(){return {textContent:''}}}]))
@@ -11,7 +12,7 @@ async function parent({rejectText=null,storage={},chatState=()=>({})}={}){
  const options={aiReady:false,sandbox:true,slots:[],families:['Mira Demo'],grades:['Class 5'],sessions:['2027–28'],stages:[]}
  const recognition=class{constructor(){activeRecognition=this;this.active=false}start(){assert.equal(active,0,'no duplicate active recognition');starts++;active++;this.active=true;this.onstart?.()}finish(){if(this.active){this.active=false;active--}this.onend?.()}abort(){aborts++;this.finish()}stop(){stops++;this.finish()}deny(){if(this.active){this.active=false;active--}this.onerror({error:'not-allowed'})}}
  const synth={speak(u){speech.push(u)},cancel(){cancels++},getVoices(){return [{lang:'hi-IN',name:'Swara'}]}}
- const ctx={console,crypto:{randomUUID:()=>String(Math.random())},localStorage:{removeItem(){}},sessionStorage:storage,navigator:{userAgent:'mock',onLine:true},window:{scrollTo(){},speechSynthesis:synth,SpeechRecognition:recognition},SpeechSynthesisUtterance:class{constructor(text){this.text=text}},setTimeout:(fn,ms)=>timers.push({fn,ms}),document:{getElementById:id=>dom.get(id),querySelector:()=>({}),querySelectorAll:()=>[],createElement:()=>({children:[],append(...args){this.children.push(...args)}})},Option:function(t,v){this.textContent=t;this.value=v},fetch:async(url,opt)=>{const body=opt?.body&&JSON.parse(opt.body);requests.push({url,body});if(url.endsWith('/chat')&&body.history.at(-1).text===rejectText)return{ok:false,status:400,json:async()=>({error:'rejected sensitive input: '+rejectText})};return{ok:true,json:async()=>url.endsWith('/options')?options:url.endsWith('/chat')?{reply:'ठीक है',engine:'demo',state:chatState(body),...(body.history.at(-1).text==='School visit'?{action:'visit'}:body.history.at(-1).text==='Fees?'?{knowledge:[{approval:'pending-approval'}]}:body.history.at(-1).text==='counsellor'?{action:'counsellor',handoff:true}:{knowledge:[{approval:'demo-approved'}]})}:{}}}}
+ const ctx={console,crypto:{randomUUID:()=>String(Math.random())},localStorage:{removeItem(){}},sessionStorage:storage,navigator:{userAgent:'mock',onLine:true},window:{scrollTo(){},speechSynthesis:synth,SpeechRecognition:recognition},SpeechSynthesisUtterance:class{constructor(text){this.text=text}},setTimeout:(fn,ms)=>timers.push({fn,ms}),document:{getElementById:id=>dom.get(id),querySelector:()=>({}),querySelectorAll:()=>[],createElement:()=>({children:[],append(...args){this.children.push(...args)}})},Option:function(t,v){this.textContent=t;this.value=v},fetch:async(url,opt)=>{const body=opt?.body&&JSON.parse(opt.body);requests.push({url,body});if(url.endsWith('/chat')&&body.history.at(-1).text===rejectText)return{ok:false,status:400,json:async()=>({error:'rejected sensitive input: '+rejectText})};return{ok:true,json:async()=>url.endsWith('/options')?options:url.endsWith('/chat')?(chatReply?chatReply(body):{reply:'ठीक है',engine:'demo',state:chatState(body),...(body.history.at(-1).text==='School visit'?{action:'visit'}:body.history.at(-1).text==='Fees?'?{knowledge:[{approval:'pending-approval'}]}:body.history.at(-1).text==='counsellor'?{action:'counsellor',handoff:true}:{knowledge:[{approval:'demo-approved'}]})}):{}}}}
  vm.createContext(ctx);vm.runInContext(source,ctx);await new Promise(r=>setImmediate(r))
  const type=async text=>{dom.get('question').value=text;dom.get('question').oninput();await dom.get('chat').onsubmit({preventDefault(){}})}
  const consent=()=>{dom.get('voiceConsent').checked=true;dom.get('voiceConsent').onchange();dom.get('continuousConsent').checked=true;dom.get('continuousConsent').onchange()}
@@ -208,4 +209,12 @@ test('restored contact memory rejects non-boolean values and restricts block rea
   assert.equal(state.contactBlocked,wantBlocked);assert.equal(state.contactBlockReason,wantReason)
   const saved=JSON.parse(storage.agyanContext);assert.equal(saved.contactBlocked,wantBlocked);assert.equal(saved.contactBlockReason,wantReason)
  }
+})
+
+test('post-opt-out handoff disclosure badge is informational and never opens a form',async()=>{
+ const f=await parent({chatReply:body=>{const r=receptionTurn(body.history,body.language,body.state);return {reply:r.reply,state:r.state,engine:'Aarohi',knowledge:r.knowledge,action:r.action,handoff:!!r.action,handoffDisclosure:r.handoffDisclosure===true}}});const el=id=>f.dom.get(id)
+ await f.type('अब मैसेज बंद करो, आगे बात नहीं करनी।');assert.equal(el('chatAction').hidden,true)
+ await f.type('प्रिंसिपल या ऑफिस से बात करनी हो तो?');const bubble=el('log').children.at(-1)
+ assert.match(bubble.textContent,/लाइव कॉल या वास्तविक ट्रांसफर.*उपलब्ध नहीं/);assert.equal(bubble.children[0]?.textContent,'स्टाफ से बात करने की जानकारी · लाइव ट्रांसफर नहीं');assert.equal(el('chatAction').hidden,true)
+ el('chatAction').click();assert.ok(f.requests.every(x=>!['/api/intake','/api/handoff','/api/book','/api/request-escalation'].includes(x.url)))
 })

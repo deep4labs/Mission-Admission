@@ -48,6 +48,7 @@ async function times(){options=await api('options');$('ai').checked=!!options.ai
  }}
 // Only display source status actually returned by the server; do not suggest a booking or staff connection occurred.
 function replyBadge(d){
+ if(d.handoffDisclosure===true&&!d.action&&!d.handoff)return 'staff-disclosure'
  if(['complaint','followup','counsellor'].includes(d.action)||(!d.action&&d.handoff))return 'staff-offered'
  if(d.action==='visit')return 'visit-offered'
  const rows=Array.isArray(d.knowledge)?d.knowledge:[]
@@ -57,6 +58,7 @@ function replyBadge(d){
 }
 function badgeLabel(b,language){
  const labels={
+  'staff-disclosure':['स्टाफ से बात करने की जानकारी · लाइव ट्रांसफर नहीं','Staff se baat ki jaankari · live transfer nahi','Staff contact information · no live transfer'],
   'staff-offered':['स्टाफ से बात करने का विकल्प','Staff se baat ka option','Staff help offered'],
   'visit-offered':['विजिट फॉर्म उपलब्ध','Visit form available','Visit form available'],
   pending:['स्कूल से पुष्टि करें','School se confirm karein','School confirmation needed'],

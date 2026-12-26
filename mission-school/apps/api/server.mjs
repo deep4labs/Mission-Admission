@@ -149,7 +149,7 @@ export function build(env=process.env,dependencies={}){
  turn.state.consent.externalAI=b.allowAI===true&&b.syntheticAdult===true
  const model=turn.adminKnowledge?null:await selectSyntheticTone(env,b,turn,dependencies.aiFetch||fetch)
  if(!job&&scope&&uuid(b.session_id)){metrics.record(scope,hash(b.session_id).toString('hex'),turn,b.history,Date.now()-now);if(turn.action==='counsellor')metrics.recordSignal(scope,hash(b.session_id).toString('hex'),'human_escalation_request')}
- return out({state:turn.state,grade:turn.state.grade||'',session:turn.sessionValid?turn.state.academicYear:undefined,action:turn.action||null,handoff:!!turn.action,
+ return out({state:turn.state,grade:turn.state.grade||'',session:turn.sessionValid?turn.state.academicYear:undefined,action:turn.action||null,handoff:!!turn.action,...(turn.handoffDisclosure===true?{handoffDisclosure:true}:{}),
   reply:model?.reply||turn.reply,engine:model?.engine||'Aarohi',intent:turn.kind,knowledge:turn.knowledge})
  }
  ensure(uuid(b.request_id),'Request ID required')

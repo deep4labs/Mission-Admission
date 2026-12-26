@@ -23,6 +23,13 @@ const want=/\b(?:want|need|karana|karwana|chahiye|looking for)\b|चाहिए
 const amount=/\b(?:how much|kitni|kitna|exact|amount)\b|कितनी|कितना|रकम|कितने/u
 const correction=/^(?:no|nahi|nahin|नहीं|actually|sorry|गलत|मतलब)\b|^नहीं|^मतलब/u
 const topicSwitch=/\b(?:instead|change topic|different question)\b|दूसरी बात|अलग सवाल/u
+// An explicit request for human assistance is informational while contact is blocked.
+// Require a staff target and a communication act; a bare role mention is not consent.
+const staffTarget=/\b(?:principal|headteacher|head teacher|school office|office|staff(?: member)?|administrator|counsell?or|real person|human|insaan|vyakti)\b|प्रिंसिपल|प्रधानाचार्य|ऑफिस|कार्यालय|दफ्तर|स्टाफ|कर्मचारी|काउंसलर|काउन्सलर|सलाहकार|इंसान|व्यक्ति/u
+const staffContact=/\b(?:speak|talk|connect|contact|reach|meet|transfer|call|phone|baat|milna|milne|sampark)\b|बात|संपर्क|मिलना|मिलने|मुलाकात|जोड़|जोड़|कॉल|फोन|ट्रांसफर/u
+const staffMentionOnly=/\b(?:joke|story|meme|meaning|definition|translate)\b|मजाक|मज़ाक|चुटकुला|कहानी/u
+const staffRequest=/\b(?:can|could|may|how|would like|want|need|please|kaise|chahiye|karni hai|karna hai|karni ho|kar sakte|kar sakta|kar sakti)\b|^(?:speak|talk|connect|contact|reach|meet|transfer|call|phone)\b|कैसे|करनी|करना|करें|करूं|करूँ|कर सकता|कर सकती|कर सकते|कराइए|करवाइए|मिलना|मिल सकते|जोड़िए|जोड़िए|चाहिए/u
+const explicitStaffHandoff=q=>staffTarget.test(q)&&staffContact.test(q)&&staffRequest.test(q)&&!staffMentionOnly.test(q)
 const directRequest=/\b(?:book|reserve|schedule|arrange|want to visit|visit the school|call me|connect me|request callback|speak to|talk to|chahiye|karna hai)\b|बुक|करनी है|करना है|आना है|देखना है|बात करनी|बात करना|बात कराइए|कॉल बैक चाहिए/u
 const safeAnswer=(row,l)=>row.answers[l]
 function evidence(rows){return rows.map(r=>({topic:r.topic,faqId:r.faqId||null,approval:r.status,source:r.source}))}
@@ -60,6 +67,11 @@ export function receptionTurn(history,lang,prior={}){
    if(rows.length)return {...say(getLabel(rows[0].topic),safety.reply+' '+safeAnswer(rows[0],lang),rows),safetyProtected:true}
   }
   return {...say(safety.kind,safety.reply),safetyProtected:true}
+ }
+ // Contact suppression must not suppress requested, truthful handoff disclosure.
+ // No action, no callback/form offer, no contact-consent change and no provider call.
+ if(blocked&&!safety&&!privacy.test(q)&&!acts.privacy&&explicitStaffHandoff(q)){
+  return {...say('support',t('प्रिंसिपल या स्कूल कार्यालय से सीधे बात कर सकते हैं। इस डेमो में लाइव कॉल या वास्तविक ट्रांसफर की सुविधा उपलब्ध नहीं है। कोई कॉल या ट्रांसफर नहीं हुआ है और मैं नया संपर्क या फॉलो-अप शुरू नहीं करूंगी।','Principal ya school office se seedha baat kar sakte hain. Is demo mein live call ya real transfer available nahi hai. Koi real call ya transfer nahi hua; main naya contact ya follow-up shuru nahi karungi.','You can contact the principal or school office directly. A live call or real transfer is not available in this demo. No real call or transfer has occurred, and I won’t initiate new contact or follow-up.')),handoffDisclosure:true,safetyProtected:true}
  }
  const due=feeDeadline(q)
  if(due){
