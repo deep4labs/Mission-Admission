@@ -16,6 +16,7 @@ import {hasN8nImport, importStagingWorkflows} from '../../integrations/n8n-impor
 import {performanceCounters} from './performance.mjs'
 import {knowledgeAdmin} from './knowledge-admin.mjs'
 import {verifyHindiGemini} from '../../integrations/verify-gemini.mjs'
+import {liveGateway} from './gemini-live.mjs'
 const hash=x=>createHash('sha256').update(x).digest()
 const staff=['report','assign','advance','retry','reconcile','due','retention','simulate','schedule-followup','resolve-complaint','escalations-assign','escalations-accept','escalations-resolve','escalations-note','escalations-priority','counsellor-availability']
 const jobs=['','intake','chat','due','handoff','book','call','retry','report','optout','reconcile']
@@ -26,6 +27,7 @@ export function build(env=process.env,dependencies={}){
  if(env.MISSION_STORAGE==='postgres'&&!pg)throw Error('Missing dedicated database')
  const knowledge=knowledgeAdmin(pg),metrics=performanceCounters()
  const store=pg||(env.STAGING_DB?staging(env.STAGING_DB):null)
+ const live=liveGateway(env,{knowledge,hasStore:!!store,fetcher:dependencies.liveFetch||fetch,clock:dependencies.liveClock||Date.now})
  const file=store?null:env.STATE_FILE
  let db=file&&existsSync(file)?JSON.parse(readFileSync(file)):initial()
  function commit(next){
@@ -107,7 +109,7 @@ export function build(env=process.env,dependencies={}){
  ensure(req.headers['content-type']?.split(';')[0]==='application/json','JSON required',415)
  const job=/^\/api\/wf\/(0[1-9]|10)$/.exec(url)
  const op=job?jobs[Number(job[1])]:url.slice(5)
- ensure(job||op.startsWith('knowledge/')||['chat','intake','update','optout','erase','handoff','book','request-escalation','telemetry',...staff].includes(op),'Unknown route',404)
+ ensure(job||op.startsWith('knowledge/')||['chat','intake','update','optout','erase','handoff','book','request-escalation','telemetry','live/token','live/stop',...staff].includes(op),'Unknown route',404)
  const knowledgeOp=!job&&['knowledge/list','knowledge/history','knowledge/edit','knowledge/approve','knowledge/disable'].includes(op)
  const privileged=!!job||staff.includes(op)||knowledgeOp
  if(store&&!job)ensure(scope,'Refresh to initialise your demo',401)
@@ -123,6 +125,8 @@ export function build(env=process.env,dependencies={}){
  if(!privileged||['intake','call','optout','book','handoff','request-escalation','telemetry'].includes(op))ensure(uuid(b.session_id),'Session required')
  else delete b.session_id
  const partition=job?'automation':scope
+ if(op==='live/token')return out(await live.mint(req,scope,b))
+ if(op==='live/stop')return out(await live.stop(req,scope,b))
  if(op==='telemetry'){
   ensure(['voice_recognition_failure','guardian_marked_misunderstood','human_escalation_request'].includes(b.signal),'Unknown analytics signal',400)
   metrics.recordSignal(scope,hash(b.session_id).toString('hex'),b.signal)
@@ -144,6 +148,7 @@ export function build(env=process.env,dependencies={}){
  ensure(languages.includes(b.language)&&Array.isArray(b.history)&&b.history.length<=20&&b.history.at(-1)?.role==='user')
  ensure(b.history.every(t=>['user','model'].includes(t?.role)&&typeof t.text==='string'&&t.text.trim()&&t.text.length<=800&&!/@|(?:\d[ .-]*){7}/.test(t.text)&&!(t.role==='user'&&/(?:\botp\b|\b(?:upi|bank|card) pin\b|ओटीपी|यूपीआई पिन|बैंक पिन)/iu.test(t.text)&&/[0-9०-९]{4,6}/u.test(t.text))),'Use demo questions only. Do not share OTP, PIN, bank or card details.')
  const turn=await knowledge.resolve(receptionTurn(b.history,b.language,b.state||{}),b.history,b.language)
+ if(!job)live.observe(scope,b.session_id,turn,b.history.at(-1).text)
  // Consent is independent of intake/storage consent. Only the fixed adult demo
  // FAQ question can be sent externally, and only with two explicit booleans.
  turn.state.consent.externalAI=b.allowAI===true&&b.syntheticAdult===true
@@ -162,6 +167,7 @@ export function build(env=process.env,dependencies={}){
   return {write:true,result,drain:next.outbox.length>0}
  })
  const result=structuredClone(outcome.result)
+ if(!job&&['optout','erase'].includes(op))live.close(scope,b.session_id)
  if(op==='erase'&&scope)metrics.erase(scope,hash(b.session_id).toString('hex'))
  if(outcome.drain){
   const synced=await queue.drain(partition,op==='retry')
