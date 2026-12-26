@@ -170,7 +170,9 @@ function stopListening(){
  r?.abort()
  $('liveSpeech').textContent=''
 }
-function speak(text,resumeVersion=autoListenVersion){
+// Playback is output-only by default. Only a reply to a recognized voice turn
+// carries the explicit listening lifecycle version captured by listen().
+function speak(text,resumeVersion=null){
  if(muted){$('notice').textContent='आवाज़ बंद है। लिखित जवाब पढ़ें या Settings में आवाज़ चालू करें।';return}
  if(!text||!('speechSynthesis'in window)||!globalThis.SpeechSynthesisUtterance){$('notice').textContent='Voice output unavailable. Please use the text reply.';return}
  stopListening()
@@ -183,6 +185,7 @@ function speak(text,resumeVersion=autoListenVersion){
  const queuedAt=clock()
  setVoice('speaking')
  chunks.forEach((chunk,index)=>{
+  if(version!==voiceVersion)return // Ignore remaining chunks after an interrupted playback.
   const u=new SpeechSynthesisUtterance(chunk)
   u.lang=voiceLocaleFor(chunk,$('language').value)
   u.rate=Number($('speechRate').value)||.95
@@ -192,12 +195,12 @@ function speak(text,resumeVersion=autoListenVersion){
   // Indian feminine voice names when present, otherwise best matching locale.
   u.voice=choices.find(v=>/female|swara|lekha|heera|aditi|veena/i.test(v.name))||choices.find(v=>/india|indian/i.test(v.name))||choices[0]||null
   u.onstart=()=>{if(version===voiceVersion&&!started){started=true;measureVoice('Speech start',queuedAt);measureVoice('Reply to speech',replyStart);replyStart=0}}
-  u.onend=()=>{if(version===voiceVersion&&index===chunks.length-1){setVoice('ready');if($('continuousConsent').checked&&$('voiceConsent').checked&&!muted&&!busy&&resumeVersion===autoListenVersion){setTimeout(()=>{if(version===voiceVersion&&resumeVersion===autoListenVersion&&$('continuousConsent').checked&&$('voiceConsent').checked&&!muted&&!busy)listen(false)},450)}}}
-  u.onerror=()=>{if(version===voiceVersion){setVoice('ready');$('notice').textContent='Speech playback failed; the written reply is still available.'}}
+  u.onend=()=>{if(version===voiceVersion&&index===chunks.length-1){setVoice('ready');if(resumeVersion!==null&&$('continuousConsent').checked&&$('voiceConsent').checked&&!muted&&!busy&&resumeVersion===autoListenVersion){setTimeout(()=>{if(version===voiceVersion&&resumeVersion===autoListenVersion&&$('continuousConsent').checked&&$('voiceConsent').checked&&!muted&&!busy)listen(false)},450)}}}
+  u.onerror=()=>{if(version===voiceVersion){voiceVersion++;engine.cancel();setVoice('ready');$('notice').textContent='Speech playback failed; the written reply is still available.'}}
   engine.speak(u)
  })
 }
-async function send(text,mode='text',resumeVersion=autoListenVersion){
+async function send(text,mode='text',resumeVersion=null){
  if(!text.trim())return
  if(mode==='text')autoListenVersion++ // A typed turn invalidates any queued continuous restart.
  if(busy)return
@@ -283,7 +286,7 @@ function listen(probe=false){
 }
 $('mic').onclick=task(()=>{if(recognition||voiceState==='speaking'||(voiceState==='thinking'&&voiceTurnActive)){ $('stop').click();setVoice('stopped');return }listen(false)})
 $('probeListen').onclick=task(()=>listen(true))
-$('probeSpeak').onclick=()=>{if(!busy){$('voiceProbeStatus').textContent='Playing sample if speech synthesis is available; assess clarity manually.';speak($('language').value==='en'?'Hello! I’m Aarohi. Class five fees and school transport.':$('language').value==='hinglish'?'Namaste! Main Aarohi hoon. Class five ki fees aur bus ki jaankari.':'नमस्ते! कक्षा पाँच की फीस और बस की जानकारी। मैं आरोही, स्कूल की ए आई रिसेप्शनिस्ट हूँ।')}}
+$('probeSpeak').onclick=()=>{if(!busy){$('voiceProbeStatus').textContent='Playing sample if speech synthesis is available; assess clarity manually.';speak($('language').value==='en'?'Hello! I’m Aarohi. Class five fees and school transport.':$('language').value==='hinglish'?'Namaste! Main Aarohi hoon. Class five ki fees aur bus ki jaankari.':'नमस्ते! कक्षा पाँच की फीस और बस की जानकारी। मैं आरोही, स्कूल की ए आई रिसेप्शनिस्ट हूँ।',null)}}
 
 $('clear').onclick=()=>{chatVersion++;turns=[];conversationState={};lastSpoken='';voiceFailures=0;pendingAction=null;$('chatAction').hidden=true;$('replyJump').hidden=true;$('memory').checked=false;$('ai').checked=false;$('syntheticAdult').checked=false;render();$('stop').click()}
 $('intent').onchange=()=>{$('times').hidden=$('intent').value!=='visit';$('complaintFields').hidden=$('intent').value!=='complaint'}
