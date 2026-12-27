@@ -29,7 +29,7 @@ test('isolated HTTP security audit',async t=>{
   for(const credential of [undefined,wrong]){const r=await post(route,a,credential);assert.ok([401,403].includes(r.status),'unexpected HTTP '+r.status)}
  })
  await t.test('valid tokens succeed',async()=>{
-  for(const [route,key] of [['report',admin],['knowledge/list',knowledge],['wf/09',automation]]){const r=await post(route,a,key);assert.equal(r.status,200,route)}
+  for(const [route,key] of [['report',admin],['knowledge/list',knowledge],['wf/08',automation]]){const r=await post(route,a,key);assert.equal(r.status,200,route)}
  })
  const fixture={parent:'Mira Demo',grade:'Class 5',session:'2027–28',language:'en',channel:'none',intent:'enquiry',consent:true}
  let id
