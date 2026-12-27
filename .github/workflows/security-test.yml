@@ -1,0 +1,25 @@
+name: Security test
+on:
+  push:
+    branches: [security-test]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mission-school
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 9951d9f
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --version
+      - run: git rev-parse HEAD
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check
+      - run: npm test
