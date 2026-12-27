@@ -157,3 +157,47 @@ test('worklet emits correctly sized mono little-endian PCM at 16kHz for 48k and 
   assert.equal(packets.length,1);assert.equal(packets[0].byteLength,3200);const data=new DataView(packets[0]);assert.equal(data.getInt16(0,true),16384);assert.equal(data.getInt16(3198,true),16384)
  }
 })
+
+// Confirmed regression: provider interruption must not concatenate a new stop
+// request with the preceding question or discard split stop transcription.
+test('spoken stop in barge-in after earlier question closes the active session',async()=>{
+ const f=fixture(),ws=await f.ready();
+ ws.msg({serverContent:{inputTranscription:{text:'What are the fees?',finished:true}}});await tick()
+ ws.msg({serverContent:{modelTurn:{parts:[{inlineData:{mimeType:'audio/pcm;rate=24000',data:pcm}}]}}});await tick()
+ ws.msg({serverContent:{interrupted:true,inputTranscription:{text:'stop'}}});await tick()
+ assert.deepEqual(f.ends,['spoken-stop']);assert.equal(f.track.stops,1);assert.equal(ws.closes,1);assert.equal(f.sources[0].stops,1)
+})
+test('interruption before subsequent split Hindi stop resets preceding utterance',async()=>{
+ const f=fixture(),ws=await f.ready()
+ ws.msg({serverContent:{inputTranscription:{text:'फीस कितनी है'}}});await tick()
+ ws.msg({serverContent:{outputTranscription:{text:'जवाब'}}});await tick()
+ ws.msg({serverContent:{interrupted:true}});await tick()
+ ws.msg({serverContent:{inputTranscription:{text:'अब बंद '}}});await tick()
+ ws.msg({serverContent:{inputTranscription:{text:'करो',finished:true}}});await tick()
+ assert.deepEqual(f.ends,['spoken-stop']);assert.equal(f.track.stops,1);assert.equal(ws.closes,1)
+})
+test('first new input arrives before interruption event: retain split stop command',async()=>{
+ const f=fixture(),ws=await f.ready()
+ ws.msg({serverContent:{inputTranscription:{text:'fees',finished:true}}});await tick()
+ ws.msg({serverContent:{outputTranscription:{text:'answer'},modelTurn:{parts:[{inlineData:{mimeType:'audio/pcm;rate=24000',data:pcm}}]}}});await tick()
+ ws.msg({serverContent:{inputTranscription:{text:'अब बंद '}}});await tick()
+ ws.msg({serverContent:{interrupted:true}});await tick()
+ ws.msg({serverContent:{inputTranscription:{text:'करो',finished:true}}});await tick()
+ assert.deepEqual(f.ends,['spoken-stop']);assert.equal(f.track.stops,1);assert.equal(ws.closes,1)
+})
+test('ordinary split bus stop question is not mistaken for an explicit stop',async()=>{
+ const f=fixture(),ws=await f.ready()
+ ws.msg({serverContent:{inputTranscription:{text:'nearest bus '}}});await tick()
+ ws.msg({serverContent:{inputTranscription:{text:'stop',finished:true}}});await tick()
+ assert.equal(f.controller.active(),true);assert.equal(f.transcripts.at(-1).i,'nearest bus stop');assert.deepEqual(f.ends,[]);f.controller.stop()
+})
+
+test('completed provider turn with queued playback preserves subsequent split stop across interruption',async()=>{
+ const f=fixture(),ws=await f.ready()
+ ws.msg({serverContent:{inputTranscription:{text:'fees',finished:true}}});await tick()
+ ws.msg({serverContent:{modelTurn:{parts:[{inlineData:{mimeType:'audio/pcm;rate=24000',data:pcm}}]},turnComplete:true}});await tick()
+ ws.msg({serverContent:{inputTranscription:{text:'अब बंद '}}});await tick()
+ ws.msg({serverContent:{interrupted:true}});await tick()
+ ws.msg({serverContent:{inputTranscription:{text:'करो',finished:true}}});await tick()
+ assert.deepEqual(f.ends,['spoken-stop']);assert.equal(f.track.stops,1);assert.equal(ws.closes,1)
+})
