@@ -78,7 +78,9 @@ export function build(env=process.env,dependencies={}){
  function out(data,code=200){res.writeHead(code,{'content-type':'application/json'});res.end(JSON.stringify(data))}
  try{
  await startup
- const url=req.url, now=Date.now()
+ // Route by path, not tracking or cache-busting query parameters.
+ const path=(req.url||'').split('?',1)[0]
+ const url=path==='/index.html'?'/':path, now=Date.now()
  if(url==='/healthz'&&pg)await pg.transaction(null,()=>true)
  if(url==='/healthz')return out({ok:true,mode:'synthetic',storage:pg?'postgres':store?'sqlite':'local',revision:env.RENDER_GIT_COMMIT?.slice(0,12)})
  if(req.method==='GET'&&['/stitch-campus.jpg','/stitch-portrait.jpg'].includes(url)){
