@@ -80,6 +80,10 @@ export function build(env=process.env,dependencies={}){
  const url=req.url, now=Date.now()
  if(url==='/healthz'&&pg)await pg.transaction(null,()=>true)
  if(url==='/healthz')return out({ok:true,mode:'synthetic',storage:pg?'postgres':store?'sqlite':'local',revision:env.RENDER_GIT_COMMIT?.slice(0,12)})
+ if(req.method==='GET'&&['/stitch-campus.jpg','/stitch-portrait.jpg'].includes(url)){
+  res.setHeader('Content-Type','image/jpeg')
+  return res.end(readFileSync(new URL('../web'+url,import.meta.url)))
+ }
  if(req.method==='GET'&&url==='/aarohi.png'){
   res.setHeader('Content-Type','image/png')
   return res.end(readFileSync(new URL('../web/aarohi.png',import.meta.url)))
