@@ -1,4 +1,4 @@
-import {receptionTurn} from './knowledge/reception.js'
+import {receptionTurn} from './knowledge/reception.js?v=29'
 const $=id=>document.getElementById(id)
 const strings={
   brand:['अGyan360 का काल्पनिक डेमो','A fictional demo by अGyan360','अGyan360 ka fictional demo'],

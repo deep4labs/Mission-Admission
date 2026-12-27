@@ -3,7 +3,7 @@
 // The frame combines communicative acts, explicit constraints, topic evidence,
 // and the previous conversation rather than using an unconstrained model.
 import {catalogue,retrieve} from './knowledge.js'
-import {normalizeGuardian} from './guardian-intent.js'
+import {normalizeGuardian} from './guardian-intent.js?v=29'
 const rows=new Map(catalogue.map(r=>[r.topic,r]))
 const p=(lang,hi,hinglish,en)=>lang==='en'?en:lang==='hinglish'?hinglish:hi
 const priorities={

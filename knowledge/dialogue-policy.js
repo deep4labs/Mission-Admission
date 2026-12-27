@@ -1,6 +1,6 @@
 // Receptionist behavior layer. It works even when the guardian has not
 // consented to the external language model. Conversation history is ephemeral.
-import {normalizeGuardian} from './guardian-intent.js'
+import {normalizeGuardian} from './guardian-intent.js?v=29'
 const pick=(lang,hi,hinglish,en)=>lang==='en'?en:lang==='hinglish'?hinglish:hi
 const correction=/\b(?:i mean|actually|sorry|rather|not class|instead|nahi|nahin|galat)\b|मतलब|नहीं|गलत|माफ़? कीजिए|बल्कि/iu
 const upset=/\b(?:you (?:keep|are) repeating|same question|same answer|again and again|stop (?:asking|repeating)|don t (?:repeat|ask again)|already (?:told|said|answered)|not listening|you don t understand|frustrated|annoyed|irritated|nonsense|stupid|bekaar|baar baar)\b|बार\s*बार|एक ही सवाल|वही सवाल|फिर वही|पहले ही बताया|समझ नहीं रहे|सुन नहीं रहे|परेशान कर/iu

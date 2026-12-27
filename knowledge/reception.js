@@ -1,10 +1,10 @@
 import {communicativeActs} from './language-signals.js'
 import {deriveConversationState} from './conversation-state.js'
-import {guardianTurn,normalizeGuardian} from './guardian-intent.js'
-import {dialoguePolicy,avoidRepeatedQuestions} from './dialogue-policy.js'
+import {guardianTurn,normalizeGuardian} from './guardian-intent.js?v=29'
+import {dialoguePolicy,avoidRepeatedQuestions} from './dialogue-policy.js?v=29'
 import {catalogue,retrieve} from './knowledge.js'
-import {situationFrame,situationReply,rememberSituation} from './situational-reasoning.js'
-import {conversationalReply} from './dialogue-reasoning.js'
+import {situationFrame,situationReply,rememberSituation} from './situational-reasoning.js?v=29'
+import {conversationalReply} from './dialogue-reasoning.js?v=29'
 const tr=(l,hi,hinglish,en)=>l==='en'?en:l==='hinglish'?hinglish:hi
 const labels={admission:'admission', 'admission-process':'admission', 'admission-charges':'fees',availability:'eligibility',age:'eligibility',complaint:'support',board:'facilities',curriculum:'facilities'}
 const byTopic=new Map(catalogue.map(row=>[row.topic,row]))
