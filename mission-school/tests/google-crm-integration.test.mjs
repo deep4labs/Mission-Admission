@@ -12,7 +12,8 @@ test('staging intake mirrors one synthetic lead to Sheets and prevents duplicate
  const {privateKey}=generateKeyPairSync('rsa',{modulusLength:2048,privateKeyEncoding:{type:'pkcs8',format:'pem'},publicKeyEncoding:{type:'spki',format:'pem'}})
  const sheetId='18ZATt__e4Y9DwWyVi7BWn_4x7_MvETN-GSluoHAUqnU'
  const email='mission-school-stage@example-project.iam.gserviceaccount.com'
- const env={APP_ENV:'staging',STAGING_DB:path,STAGING_SHEET_ID:sheetId,STAGING_GOOGLE_ACCOUNT:JSON.stringify({type:'service_account',client_email:email,private_key:privateKey})}
+ const adminToken=randomUUID()
+ const env={APP_ENV:'staging',ADMIN_TOKEN:adminToken,STAGING_DB:path,STAGING_SHEET_ID:sheetId,STAGING_GOOGLE_ACCOUNT:JSON.stringify({type:'service_account',client_email:email,private_key:privateKey})}
  let rows=[headers],offline=false
  const original=globalThis.fetch
  globalThis.fetch=async(url,options={})=>{
@@ -57,7 +58,7 @@ test('staging intake mirrors one synthetic lead to Sheets and prevents duplicate
  assert.equal(rows.filter(row=>row[1]==='demo-'+first.id).length,1)
  const {slots}=await options.json()
  async function post(op,b={}){
-  const response=await original(base+'/api/'+op,{method:'POST',headers:{cookie,'Content-Type':'application/json'},body:JSON.stringify({session_id,request_id:randomUUID(),id:first.id,...b})})
+  const response=await original(base+'/api/'+op,{method:'POST',headers:{cookie,'Content-Type':'application/json',...(['report','retry'].includes(op)?{Authorization:'Bearer '+adminToken}:{})},body:JSON.stringify({session_id,request_id:randomUUID(),id:first.id,...b})})
   assert.equal(response.status,200)
   return response.json()
  }

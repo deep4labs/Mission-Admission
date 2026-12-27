@@ -1,4 +1,7 @@
 const $=id=>document.getElementById(id),uuid=()=>crypto.randomUUID()
+const staffMode=typeof window!=='undefined'&&window.location?.pathname==='/staff'
+const L=text=>typeof window!=='undefined'&&window.aarohiTranslate?window.aarohiTranslate(text):text
+let staffAuthenticated=false
 let sid=sessionStorage.sid||uuid(),id=sessionStorage.lead,access='',options,conversationState={}
 sessionStorage.sid=sid
 // Optional memory stays in the current tab. Remove legacy cross-session history.
@@ -6,6 +9,7 @@ localStorage.removeItem('agyanChat')
 let turns=[]
 try{const stored=JSON.parse(sessionStorage.agyanChat||'[]');if(Array.isArray(stored))turns=stored.slice(-20)}catch{}
 $('memory').checked=!!sessionStorage.agyanChat
+ if(['hi','hinglish','en'].includes(sessionStorage.aarohiLanguage))$('language').value=sessionStorage.aarohiLanguage
 if($('memory').checked)try{const saved=JSON.parse(sessionStorage.agyanContext||'{}');if(saved&&typeof saved==='object'){conversationState=saved;if(['hi','hinglish','en'].includes(saved.language))$('language').value=saved.language}}catch{}
 
 
@@ -17,7 +21,7 @@ async function api(op,data){
 }
 function task(fn){return async e=>{
  e?.preventDefault();$('notice').textContent=''
- try{await fn()}catch(err){$('notice').textContent=err.message}
+ try{await fn()}catch(err){$('notice').textContent=L(err.message)}
 }}
 function fill(key,list){$(key).replaceChildren(...list.map(v=>new Option(v,v)))}
 function localTime(v){return new Date(v).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})+' IST'}
@@ -35,10 +39,9 @@ async function times(){options=await api('options');$('ai').checked=!!options.ai
  fill('callbackSlot',options.slots);for(const item of $('callbackSlot').options)item.textContent=localTime(item.value)
  $('aiLabel').hidden=!options.aiReady
  if(options.sandbox){
- $('token').hidden=true
- $('login').querySelector('button').textContent='View my demo workspace'
- $('logout').textContent='Close dashboard'
- document.querySelector('footer').textContent='अGyan360 · Isolated demo workspace · Fictional records · No external messages'
+ $('token').hidden=false
+ $('login').querySelector('button').textContent='Staff sign in'
+ document.querySelector('footer').textContent=L('अGyan360 · Isolated demo workspace · Fictional records · No external messages')
  }}
 function render(){
  turns=turns.slice(-20)
@@ -48,7 +51,7 @@ function render(){
   sessionStorage.agyanContext=JSON.stringify({version,grade,academicYear,intent,topic,language,children,activeChild,informationOnly,answeredTopics,pending,dialogue})
  }else{delete sessionStorage.agyanChat;delete sessionStorage.agyanContext}
  $('log').replaceChildren()
- for(const t of turns.length?turns:[{text:'नमस्ते! मैं आरोही हूँ, स्कूल की AI रिसेप्शनिस्ट। बताइए, मैं आपकी क्या मदद कर सकती हूँ?',role:'model'}]){
+ for(const t of turns.length?turns:[{text:L('नमस्ते! मैं आरोही हूँ, स्कूल की AI रिसेप्शनिस्ट। बताइए, मैं आपकी क्या मदद कर सकती हूँ?'),role:'model'}]){
  const p=document.createElement('p');p.className=t.role;p.textContent=t.text;$('log').append(p)
  }
  $('log').scrollTop=$('log').scrollHeight
@@ -59,16 +62,19 @@ let voiceState='ready'
 function setVoice(state){
  voiceState=state
  const labels={ready:'● तैयार · Ready',listening:'● सुन रही हूँ · Listening',thinking:'● सोच रही हूँ · Thinking',speaking:'● बोल रही हूँ · Speaking'}
- $('voiceStatus').textContent=labels[state]||labels.ready
+ $('voiceStatus').textContent=L(labels[state]||labels.ready)
  for(const el of document.querySelectorAll('[data-voice]'))el.classList.toggle('active',el.dataset.voice===state)
 }
 function showScreen(screen){
- if(screen!=='staff')lock()
+ if(['staff','knowledge','roi'].includes(screen)&&!staffMode&&typeof window!=='undefined'&&window.location){window.location.assign('/staff');return}
+ if(['knowledge','roi'].includes(screen)&&!staffAuthenticated)screen='staff'
+ if(!['staff','knowledge','roi'].includes(screen))lock()
  if(screen!=='knowledge')lockKnowledge()
  $('knowledgePanel').hidden=screen!=='knowledge'
  $('roiPanel')&&($('roiPanel').hidden=screen!=='roi')
  if(screen!=='reception')$('stop').click()
  $('portal').hidden=!['reception','booking'].includes(screen)
+ if(staffMode&&$('portal').setAttribute)$('portal').setAttribute('data-staff-active',String(screen==='booking'))
  $('admin').hidden=screen!=='staff'
  $('reception').hidden=screen!=='reception'
  $('booking').hidden=screen!=='booking'
@@ -204,7 +210,7 @@ $('chat').onsubmit=task(()=>send($('question').value))
 for(const button of $('chips').children)button.onclick=task(()=>send(button.dataset.question||button.textContent))
 $('chatAction').onclick=()=>{if(pendingAction)booking(pendingAction)}
 $('stop').onclick=()=>{voiceVersion++;stopListening();speech()?.cancel();setVoice('ready')}
-$('mute').onclick=()=>{muted=!muted;$('mute').setAttribute('aria-pressed',String(muted));$('mute').textContent=muted?'आवाज़ चालू करें':'आवाज़ बंद करें';if(muted)$('stop').click()}
+$('mute').onclick=()=>{muted=!muted;$('mute').setAttribute('aria-pressed',String(muted));$('mute').textContent=L(muted?'आवाज़ चालू करें':'आवाज़ बंद करें');if(muted)$('stop').click()}
 $('repeat').onclick=()=>{if(lastSpoken&&!busy)speak(lastSpoken)}
 $('voiceConsent').onchange=()=>{if(!$('voiceConsent').checked){$('continuousConsent').checked=false;$('stop').click()}voiceDiagnostics()};
 $('continuousConsent').onchange=()=>{if($('continuousConsent').checked&&!$('voiceConsent').checked){$('continuousConsent').checked=false;$('notice').textContent='पहले माइक की अनुमति दें।';return}if(!$('continuousConsent').checked)$('stop').click();voiceDiagnostics()};
@@ -289,6 +295,9 @@ let reportData,deskVersion=0
 function lock(){
  deskVersion++
  access=''
+ staffAuthenticated=false
+ if(typeof window!=='undefined')window.missionSchoolAnalyticsData=null
+ $('knowledgeNav').hidden=true;$('roiNav').hidden=true;$('staffSidebar').hidden=true
  reportData=null
  $('dashboard').hidden=true
  $('login').hidden=false
@@ -300,7 +309,7 @@ $('home').onclick=()=>{showScreen('reception');task(times)()}
 $('bookingNav').onclick=$('staffBooking').onclick=()=>booking('visit')
 $('bookFromReception').onclick=()=>booking('enquiry')
 $('backReception').onclick=$('staffHome').onclick=$('home').onclick
-$('desk').onclick=()=>{showScreen('staff');window.scrollTo({top:0})}
+$('desk').onclick=()=>{showScreen('staff');window.scrollTo({top:0});if(staffAuthenticated)task(refresh)()}
 $('chooseCounsellor').onclick=()=>booking('counsellor')
 $('walkIn').onclick=()=>{$('reset').click();booking('enquiry')}
 $('overview').onclick=()=>window.scrollTo({top:0})
@@ -313,6 +322,8 @@ async function refresh(){
  const d=await api('report',{})
  if(version!==deskVersion||$('admin').hidden)return
  reportData=d
+ staffAuthenticated=true
+ $('knowledgeNav').hidden=false;$('roiNav').hidden=false;$('staffSidebar').hidden=false
  window.missionSchoolAnalyticsData=d
  $('login').hidden=true;$('dashboard').hidden=false
  $('metrics').replaceChildren();$('records').replaceChildren()
@@ -402,7 +413,7 @@ function pipeline(){
  $('empty').textContent=rows.children.length?'':leads.length?'No matches. Try another filter.':'No enquiries yet. Start a walk-in enquiry above.'
 }
 $('lead-search').oninput=$('filter').onchange=pipeline
-$('login').onsubmit=task(async()=>{access=$('token').value;$('token').value='';await refresh()})
+$('login').onsubmit=task(async()=>{access=$('token').value;$('token').value='';try{await refresh()}catch(err){lock();throw err}})
 $('refresh').onclick=task(refresh)
 for(const op of ['simulate','retry'])$(op).onclick=task(async()=>{const d=await api(op,{});await refresh();$('notice').textContent=d.count+' processed'})
 task(async()=>{await times();for(const [key,values] of Object.entries({parent:options.families,grade:options.grades,session:options.sessions}))fill(key,values);$('grade').value='Class 5';render()})()
@@ -447,7 +458,7 @@ $('faqApprove').onclick=task(()=>knowledgeSave('approve',{id:faqSelected,version
 $('faqDisable').onclick=task(()=>knowledgeSave('disable',{id:faqSelected,version:faqVersion}))
 
 // Accessible compact navigation for Android/mobile layouts.
-const mobileToggle=document.getElementById('mobileNavToggle'),mainNav=document.getElementById('mainNav');if(mobileToggle&&mainNav&&typeof mobileToggle.addEventListener==='function'&&typeof mainNav.addEventListener==='function'){mobileToggle.addEventListener('click',()=>{const open=mainNav.classList.toggle('mobile-nav-open');mobileToggle.setAttribute('aria-expanded',String(open));mobileToggle.textContent=open?'✕ Close':'☰ Menu'});mainNav.addEventListener('click',e=>{if(e.target.closest('button')){mainNav.classList.remove('mobile-nav-open');mobileToggle.setAttribute('aria-expanded','false');mobileToggle.textContent='☰ Menu'}})}
+const mobileToggle=document.getElementById('mobileNavToggle'),mainNav=document.getElementById('mainNav');if(mobileToggle&&mainNav&&typeof mobileToggle.addEventListener==='function'&&typeof mainNav.addEventListener==='function'){mobileToggle.addEventListener('click',()=>{const open=mainNav.classList.toggle('mobile-nav-open');mobileToggle.setAttribute('aria-expanded',String(open));mobileToggle.textContent=L(open?'✕ Close':'☰ Menu')});mainNav.addEventListener('click',e=>{if(e.target.closest('button')){mainNav.classList.remove('mobile-nav-open');mobileToggle.setAttribute('aria-expanded','false');mobileToggle.textContent=L('☰ Menu')}})}
 
 // Secure staff-only human escalation inbox. Every mutation uses the existing staff bearer token.
 function escalationApi(op,data={}){return api(op,data)}
@@ -508,10 +519,7 @@ $('escalationsRetry').onclick=task(async()=>{const result=await escalationApi('r
 // Stitch reception: welcome actions open the existing workflows; microphone
 // permission and AI opt-in remain governed by the existing controls.
 if (document.getElementById('stitchWelcome') && document.getElementById('receptionWorkspace')) {
- const welcome=$('stitchWelcome'), workspace=$('receptionWorkspace'), language=$('welcomeLanguage');
- language.value=$('language').value;
- language.onchange=()=>{$('language').value=language.value;};
- if(typeof $('language').addEventListener==='function')$('language').addEventListener('change',()=>{language.value=$('language').value;});
+ const welcome=$('stitchWelcome'), workspace=$('receptionWorkspace');
  function openWelcome(){welcome.hidden=false;workspace.hidden=true;window.scrollTo({top:0});}
  function openConversation(voice){
   welcome.hidden=true;workspace.hidden=false;
@@ -529,4 +537,7 @@ if (document.getElementById('stitchWelcome') && document.getElementById('recepti
  const originalHome=$('home').onclick;
  const homeWithWelcome=()=>{originalHome();openWelcome();};
  $('home').onclick=$('backReception').onclick=$('staffHome').onclick=homeWithWelcome;
+ if(staffMode){$('desk').hidden=false;showScreen('staff');$('home').onclick=$('staffHome').onclick=()=>window.location.assign('/');}else if(typeof window!=='undefined'&&window.location){$('desk').hidden=true;$('knowledgeNav').hidden=true;$('roiNav').hidden=true;}
+ if(typeof $('language').addEventListener==='function')$('language').addEventListener('change',()=>{sessionStorage.aarohiLanguage=$('language').value;if(!turns.length)render();setVoice(voiceState);});
+ if(typeof window!=='undefined')window.aarohiApplyLocale?.();
 }

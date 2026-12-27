@@ -11,7 +11,10 @@ test('welcome links and assets ignore query parameters without accepting unknown
   assert.match(r.headers.get('content-type'),/text\/html/)
   assert.match(await r.text(),/Aarohi|आरोही/i)
  }
- for(const path of ['/app.js?v=1','/live.js?v=1','/style.css?v=1','/stitch-campus.jpg?v=1']){
+ const staff=await fetch(base+'/staff');assert.equal(staff.status,200);assert.match(await staff.text(),/data-view="staff"/)
+ const parent=await fetch(base+'/');assert.doesNotMatch(await parent.text(),/data-view="staff"/)
+ for(const path of ['/admin','/dashboard','/knowledge','/roi'])assert.equal((await fetch(base+path)).status,404,path)
+ for(const path of ['/locale.js','/app.js?v=1','/live.js?v=1','/style.css?v=1','/stitch-campus.jpg?v=1']){
   const r=await fetch(base+path);assert.equal(r.status,200,path);await r.arrayBuffer()
  }
  for(const path of ['/healthz?probe=1','/api/options?source=school','/api/live/status?probe=1']){

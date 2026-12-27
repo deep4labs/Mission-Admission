@@ -2,18 +2,19 @@
 const el=id=>document.getElementById(id)
 const dialog=el('geminiLiveDialog')
 if(dialog&&typeof dialog.showModal==='function'){
- const talk=el('welcomeTalk'),textChat=el('welcomeChat'),workspaceTalk=el('workspaceLive')
+ const talk=el('welcomeTalk'),textChat=el('welcomeChat')
+ const L=text=>window.aarohiTranslate?.(text)||text
  const state=el('geminiLiveState'),orb=el('liveOrb'),audio=el('liveAudio'),setup=el('liveSetup'),controls=el('liveControls'),start=el('liveStart'),consent=el('liveConsent'),code=el('liveCode'),caption=el('liveCaptions')
  let ready=false,peer=null,stream=null,channel=null,attempt=0,timer=null,connectTimer=null,deadline=0,muted=false,connecting=false,active=false
  const texts=new Map()
- function status(text,mode='ready'){state.textContent=text;orb.dataset.state=mode}
+ function status(text,mode='ready'){state.textContent=L(text);orb.dataset.state=mode}
  function updateStart(){start.disabled=!ready||!consent.checked||!code.value.trim()||connecting||active}
  function release(message='Conversation ended. Microphone is off.'){
   attempt++;connecting=false;active=false;clearInterval(timer);timer=null;clearTimeout(connectTimer);connectTimer=null
   const old=peer,oldChannel=channel;peer=null;channel=null
   stream?.getTracks().forEach(track=>track.stop());stream=null
   if(oldChannel?.readyState==='open'){try{oldChannel.send(JSON.stringify({event_type:'interaction.cancel'}))}catch{};setTimeout(()=>{try{old?.close()}catch{}},250)}else if(old)try{old.close()}catch{}
-  audio.pause();audio.srcObject=null;muted=false;el('liveMute').setAttribute('aria-pressed','false');el('liveMute').textContent='Mute mic'
+  audio.pause();audio.srcObject=null;muted=false;el('liveMute').setAttribute('aria-pressed','false');el('liveMute').textContent=L('Mute mic')
   el('livePlay').hidden=true;controls.hidden=true;setup.hidden=false;consent.checked=false;code.value='';texts.clear();caption.replaceChildren();caption.hidden=true
   status(message);updateStart()
  }
@@ -88,7 +89,7 @@ if(dialog&&typeof dialog.showModal==='function'){
     clearTimeout(connectTimer);connectTimer=null;connecting=false;active=true;setup.hidden=true;controls.hidden=false;el('liveMute').disabled=false;code.value=''
     stream.getAudioTracks().forEach(track=>{track.enabled=true})
     deadline=Date.now()+180000;status('Connected · Listening','listening')
-    timer=setInterval(()=>{const left=Math.max(0,deadline-Date.now());el('liveTimer').textContent='Session remaining: '+Math.ceil(left/1000)+'s';if(!left)release('Three-minute pilot session ended. Microphone is off.')},1000)
+    timer=setInterval(()=>{const left=Math.max(0,deadline-Date.now());el('liveTimer').textContent=L('Session remaining:')+' '+Math.ceil(left/1000)+'s';if(!left)release('Three-minute pilot session ended. Microphone is off.')},1000)
    }
    events.onclose=()=>{if(version===attempt)release('Live connection closed. Microphone is off.')}
    connection.onconnectionstatechange=()=>{
@@ -98,7 +99,7 @@ if(dialog&&typeof dialog.showModal==='function'){
    status('Connecting securely to Gemini Live…','thinking')
    await connection.setLocalDescription(await connection.createOffer());await waitIce(connection)
    if(version!==attempt)return
-   const response=await fetch('/api/live/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session_id:sessionStorage.sid,allowLive:true,syntheticAdult:true,demo_code:access,language:el('welcomeLanguage').value,offer_sdp:connection.localDescription.sdp})})
+   const response=await fetch('/api/live/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session_id:sessionStorage.sid,allowLive:true,syntheticAdult:true,demo_code:access,language:el('language').value,offer_sdp:connection.localDescription.sdp})})
    if(version!==attempt)return
    const result=await response.json()
    if(!response.ok)throw Error(result.error||'Gemini Live is unavailable.')
@@ -108,11 +109,11 @@ if(dialog&&typeof dialog.showModal==='function'){
   }
  }
  const openLive=()=>{release();dialog.showModal();void availability()}
- talk.onclick=openLive;workspaceTalk.onclick=openLive;el('mobileLive').onclick=openLive
+ talk.onclick=openLive;el('mobileLive').onclick=openLive
  consent.onchange=()=>{if(!consent.checked&&(active||connecting))release('Consent withdrawn. Microphone is off.');else updateStart()}
  code.oninput=updateStart;start.onclick=()=>void connect()
  el('liveStop').onclick=()=>release()
- el('liveMute').onclick=()=>{if(!active||!stream)return;muted=!muted;stream.getAudioTracks().forEach(track=>{track.enabled=!muted});el('liveMute').setAttribute('aria-pressed',String(muted));el('liveMute').textContent=muted?'Unmute mic':'Mute mic';status(muted?'Microphone muted':'Listening · Speak naturally',muted?'ready':'listening')}
+ el('liveMute').onclick=()=>{if(!active||!stream)return;muted=!muted;stream.getAudioTracks().forEach(track=>{track.enabled=!muted});el('liveMute').setAttribute('aria-pressed',String(muted));el('liveMute').textContent=L(muted?'Unmute mic':'Mute mic');status(muted?'Microphone muted':'Listening · Speak naturally',muted?'ready':'listening')}
  el('livePlay').onclick=()=>audio.play().then(()=>{el('livePlay').hidden=true}).catch(()=>status('Tap Enable voice playback to hear Aarohi.'))
  el('liveClose').onclick=()=>{release();dialog.close()}
  el('liveFallback').onclick=()=>{release();dialog.close();textChat?.click()}

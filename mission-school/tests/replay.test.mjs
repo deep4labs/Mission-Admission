@@ -16,9 +16,10 @@ const fixture=()=>({parent:'Mira Demo',grade:'Class 5',session:'2027–28',langu
 async function start(t){
  const dir=mkdtempSync(join(tmpdir(),'replay-')),path=join(dir,'demo.db')
  let server,base,cookie
+ const adminToken=uuid()
  const stop=()=>new Promise(r=>server.close(r))
  async function open(){
-  server=build({STAGING_DB:path,APP_ENV:'staging'})
+  server=build({STAGING_DB:path,APP_ENV:'staging',ADMIN_TOKEN:adminToken})
   await new Promise(r=>server.listen(0,'127.0.0.1',r))
   base='http://127.0.0.1:'+server.address().port+'/api/'
   cookie=(await fetch(base+'options')).headers.get('set-cookie').split(';')[0]
@@ -26,7 +27,7 @@ async function start(t){
  await open()
  t.after(async()=>{await stop();rmSync(dir,{recursive:true,force:true})})
  async function post(op,data={}){
-  const response=await fetch(base+op,{method:'POST',headers:{cookie,'content-type':'application/json'},body:JSON.stringify(data)})
+  const response=await fetch(base+op,{method:'POST',headers:{cookie,'content-type':'application/json',...(op==='report'?{Authorization:'Bearer '+adminToken}:{})},body:JSON.stringify(data)})
   return {status:response.status,...await response.json()}
  }
  return {post,path,restart:async()=>{await stop();await open()}}

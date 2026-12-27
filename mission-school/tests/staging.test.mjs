@@ -8,8 +8,9 @@ import {build} from '../apps/api/server.mjs'
 test('isolated SQLite CRM round trip, recovery, restart, booking and deletion',async t=>{
  const dir=mkdtempSync(join(tmpdir(),'mission-')),path=join(dir,'stage.sqlite')
  let server,url
+ const adminToken=crypto.randomUUID()
  async function start(){
- server=build({STAGING_DB:path})
+ server=build({STAGING_DB:path,ADMIN_TOKEN:adminToken})
  await new Promise(r=>server.listen(0,'127.0.0.1',r))
  url='http://127.0.0.1:'+server.address().port
  }
@@ -21,7 +22,7 @@ test('isolated SQLite CRM round trip, recovery, restart, booking and deletion',a
  const [one,config]=await open(),[two]=await open()
  const uuid=()=>crypto.randomUUID(),session_id=uuid()
  async function post(op,b={},cookie=one){
- const r=await fetch(url+'/api/'+op,{method:'POST',headers:{cookie,'Content-Type':'application/json'},body:JSON.stringify({session_id,request_id:uuid(),...b})})
+ const r=await fetch(url+'/api/'+op,{method:'POST',headers:{cookie,'Content-Type':'application/json',Authorization:'Bearer '+adminToken},body:JSON.stringify({session_id,request_id:uuid(),...b})})
  assert.equal(r.status,200);return r.json()
  }
  const {id}=await post('intake',{parent:'Mira Demo',grade:'Class 5',intent:'visit',session:'2027–28',language:'hi',consent:true,channel:'email',fail:true})

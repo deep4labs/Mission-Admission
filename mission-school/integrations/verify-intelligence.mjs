@@ -10,7 +10,7 @@ const checkpoint=process.env.AAROHI_FOLLOWUP_CHECKPOINT
 let cookie='',payload,id
 const pass=name=>console.log(JSON.stringify({pass:name}))
 async function req(path,data){
- const r=await fetch(origin+path,{method:data?'POST':'GET',headers:{...(cookie?{Cookie:cookie}:{}),...(data?{'Content-Type':'application/json'}:{})},body:data?JSON.stringify(data):undefined,signal:AbortSignal.timeout(35000)})
+ const r=await fetch(origin+path,{method:data?'POST':'GET',headers:{...(cookie?{Cookie:cookie}:{}),...(path==='/api/report'&&process.env.AAROHI_ADMIN_TOKEN?{Authorization:'Bearer '+process.env.AAROHI_ADMIN_TOKEN}:{}),...(data?{'Content-Type':'application/json'}:{})},body:data?JSON.stringify(data):undefined,signal:AbortSignal.timeout(35000)})
  if(r.headers.get('set-cookie'))cookie=r.headers.get('set-cookie').split(';')[0]
  return {status:r.status,body:await r.json()}
 }

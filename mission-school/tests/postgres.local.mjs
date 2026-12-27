@@ -128,13 +128,13 @@ const fixture=input
 test('HTTP staging uses PostgreSQL for intake and report',async t=>{
  const input={...fixture,session_id:randomUUID()}
  const store=schoolStore(connection('mission_a'),schoolA,'staging','mission_a')
- const server=build({APP_ENV:'staging'},{database:store})
+ const adminToken=randomUUID(),server=build({APP_ENV:'staging',ADMIN_TOKEN:adminToken},{database:store})
  await new Promise(r=>server.listen(0,'127.0.0.1',r))
  t.after(()=>new Promise(r=>server.close(r)))
  const base='http://127.0.0.1:'+server.address().port
  const cookie=(await fetch(base+'/api/options')).headers.get('set-cookie').split(';')[0]
  const call=async(op,changes={},expected=200)=>{
-  const res=await fetch(base+'/api/'+op,{method:'POST',headers:{cookie,'Content-Type':'application/json'},body:JSON.stringify({...input,request_id:randomUUID(),...changes})})
+  const res=await fetch(base+'/api/'+op,{method:'POST',headers:{cookie,'Content-Type':'application/json',...(op==='report'?{Authorization:'Bearer '+adminToken}:{})},body:JSON.stringify({...input,request_id:randomUUID(),...changes})})
   assert.equal(res.status,expected)
   return res.json()
  }

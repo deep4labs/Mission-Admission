@@ -91,8 +91,10 @@ export function build(env=process.env,dependencies={}){
   res.setHeader('Content-Type','image/png')
   return res.end(readFileSync(new URL('../web/aarohi.png',import.meta.url)))
  }
- if(req.method==='GET'&&['/','/app.js','/style.css','/roi.js','/performance.js','/analytics-core.mjs','/live.js'].includes(url)){
- res.setHeader('Content-Type',({'/':'text/html','/app.js':'text/javascript','/roi.js':'text/javascript','/performance.js':'text/javascript','/analytics-core.mjs':'text/javascript','/live.js':'text/javascript','/style.css':'text/css'})[url]+'; charset=utf-8')
+ if(['GET','HEAD'].includes(req.method)&&['/','/staff','/locale.js','/app.js','/style.css','/roi.js','/performance.js','/analytics-core.mjs','/live.js'].includes(url)){
+ res.setHeader('Content-Type',({'/':'text/html','/staff':'text/html','/locale.js':'text/javascript','/app.js':'text/javascript','/roi.js':'text/javascript','/performance.js':'text/javascript','/analytics-core.mjs':'text/javascript','/live.js':'text/javascript','/style.css':'text/css'})[url]+'; charset=utf-8')
+ if(req.method==='HEAD')return res.end()
+ if(url==='/staff')return res.end(readFileSync(new URL('../web/index.html',import.meta.url),'utf8').replace('<body>','<body data-view="staff">'))
  return res.end(readFileSync(new URL('../web'+(url==='/'?'/index.html':url),import.meta.url)))
  }
  const ip=req.socket.remoteAddress
@@ -119,7 +121,8 @@ export function build(env=process.env,dependencies={}){
  const knowledgeOp=!job&&['knowledge/list','knowledge/history','knowledge/edit','knowledge/approve','knowledge/disable'].includes(op)
  const privileged=!!job||staff.includes(op)||knowledgeOp
  if(store&&!job)ensure(scope,'Refresh to initialise your demo',401)
- if(privileged&&(!store||job||knowledgeOp)){
+ // A browser workspace cookie isolates records; it is not a staff credential.
+ if(privileged){
  const secret=job?env.AUTOMATION_TOKEN:knowledgeOp?(env.KNOWLEDGE_ADMIN_TOKEN||env.ADMIN_TOKEN):env.ADMIN_TOKEN
  ensure(secret?.length>=24&&timingSafeEqual(hash(req.headers.authorization||''),hash('Bearer '+secret)),'Access denied',401)
  }

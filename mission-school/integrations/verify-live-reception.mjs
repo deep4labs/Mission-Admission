@@ -13,7 +13,7 @@ assert.match(revision||'',/^[0-9a-f]{12,40}$/)
 if(phase!=='all'&&!checkpoint)throw Error('Checkpoint path required')
 let cookie='',payload=null,id=null
 async function req(path,body){
- const headers={...(cookie?{Cookie:cookie}:{}),...(body?{'Content-Type':'application/json'}:{})}
+ const headers={...(cookie?{Cookie:cookie}:{}),...(path==='/api/report'&&process.env.AAROHI_ADMIN_TOKEN?{Authorization:'Bearer '+process.env.AAROHI_ADMIN_TOKEN}:{}),...(body?{'Content-Type':'application/json'}:{})}
  const start=performance.now()
  const r=await fetch(origin+path,{method:body?'POST':'GET',headers,body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(35000)})
  if(r.headers.get('set-cookie'))cookie=r.headers.get('set-cookie').split(';')[0]
