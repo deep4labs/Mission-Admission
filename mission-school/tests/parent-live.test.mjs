@@ -51,7 +51,8 @@ test('Live language hints, voice and server VAD cover all three starting languag
   const {generation_config:config,store,system_instruction:instructions}=calls[0]
   assert.equal(store,false)
   assert.deepEqual(config.speech_config,[{voice:'Aoede',language:language==='en'?'en-IN':'hi-IN'}])
-  assert.equal(config.audio_config.activity_handling,'start_of_activity_interrupts')
+  assert.deepEqual(config.audio_config,{vad_mode:'auto'})
+  assert.ok(!Object.hasOwn(config.audio_config,'activity_handling'),'provider rejects an explicit activity handling override')
   assert.match(instructions,/Keep the same conversation/)
  }
 })

@@ -32,8 +32,8 @@ export async function probe(env){
    const result=await r.json()
    if(!r.ok){
     const m=String(result.error?.message||'').toLowerCase()
-    const category=['billing','quota','region','location','permission','key','language','voice','thinking','activity','vad','model','not found'].find(k=>m.includes(k))||'other'
-    audit('provider-rejection='+category)
+    const category=['unknown name','billing','quota','region','location','permission','key','language','voice','thinking','activity','vad','model','not found'].find(k=>m.includes(k))||'other'
+    audit('provider-rejection='+category+' fields='+['activity_handling','vad_mode','language','thinking_level','audio_config','generation_config','speech_config','expire_time','model','region','billing','invalid_argument','unknown','not supported','quota'].filter(k=>m.includes(k)).join('-'))
     throw Error()
    }
    return result

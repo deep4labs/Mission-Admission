@@ -33,7 +33,8 @@ export function createLiveGateway(env,fetcher=fetch,clock=Date.now){
   const interaction=await provider('/interactions',{model:LIVE_MODEL,store:false,system_instruction:system(data.language),generation_config:{
    thinking_level:'minimal',
    speech_config:[{voice,language:data.language==='en'?'en-IN':'hi-IN'}],
-   audio_config:{vad_mode:'auto',activity_handling:'start_of_activity_interrupts'}
+   // Use automatic barge-in. The deployed v1beta endpoint rejects the activity_handling override.
+   audio_config:{vad_mode:'auto'}
   }})
   if(typeof interaction.id!=='string'||!interaction.id||interaction.id.length>512)throw problem('Gemini Live returned an invalid interaction.',502)
   const path='/interactions/'+encodeURIComponent(interaction.id)
@@ -53,6 +54,7 @@ export function liveProbeConfig(env){
  return {model:LIVE_MODEL,store:false,system_instruction:system(data.language),generation_config:{
    thinking_level:'minimal',
    speech_config:[{voice,language:data.language==='en'?'en-IN':'hi-IN'}],
-   audio_config:{vad_mode:'auto',activity_handling:'start_of_activity_interrupts'}
+   // Use automatic barge-in. The deployed v1beta endpoint rejects the activity_handling override.
+   audio_config:{vad_mode:'auto'}
   }}
 }

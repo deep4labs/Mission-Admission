@@ -227,7 +227,7 @@ if(process.argv[1]===fileURLToPath(import.meta.url)){
    console.error('FAIL: staging Sheets verification could not be confirmed; no credentials or record details logged')
   }
  }
- if(env.APP_ENV==='staging'&&env.RENDER_SERVICE_ID==='srv-dcmb5se1egvs73dsk5l0'&&Date.now()<1798395636000){
+ if(env.APP_ENV==='staging'&&env.RENDER_SERVICE_ID==='srv-dcmb5se1egvs73dsk5l0'&&Date.now()<1798395717000){
   void import('./synthetic-audio-check.mjs').then(m=>m.probe(env)).catch(()=>console.log('AAROHI_AUDIO_CHECK aborted'))
  }
  build(env).listen(Number(env.PORT||3000),env.RENDER?'0.0.0.0':'127.0.0.1')
