@@ -15,6 +15,7 @@ import {mirrors,worker,mutate,pending} from './outbox.mjs'
 import {hasN8nImport, importStagingWorkflows} from '../../integrations/n8n-import.mjs'
 import {performanceCounters} from './performance.mjs'
 import {knowledgeAdmin} from './knowledge-admin.mjs'
+import {createLiveGateway} from './live.mjs'
 import {verifyHindiGemini} from '../../integrations/verify-gemini.mjs'
 const hash=x=>createHash('sha256').update(x).digest()
 const staff=['report','assign','advance','retry','reconcile','due','retention','simulate','schedule-followup','resolve-complaint','escalations-assign','escalations-accept','escalations-resolve','escalations-note','escalations-priority','counsellor-availability']
@@ -24,7 +25,7 @@ export function build(env=process.env,dependencies={}){
  if(env.MISSION_STORAGE&&env.MISSION_STORAGE!=='postgres')throw Error('Unsupported storage mode')
  const pg=dependencies.database||(env.MISSION_DATABASE_URL?postgresStore(env):null)
  if(env.MISSION_STORAGE==='postgres'&&!pg)throw Error('Missing dedicated database')
- const knowledge=knowledgeAdmin(pg),metrics=performanceCounters()
+ const knowledge=knowledgeAdmin(pg),metrics=performanceCounters(),live=createLiveGateway(env,dependencies.liveFetch||fetch)
  const store=pg||(env.STAGING_DB?staging(env.STAGING_DB):null)
  const file=store?null:env.STATE_FILE
  let db=file&&existsSync(file)?JSON.parse(readFileSync(file)):initial()
@@ -88,8 +89,8 @@ export function build(env=process.env,dependencies={}){
   res.setHeader('Content-Type','image/png')
   return res.end(readFileSync(new URL('../web/aarohi.png',import.meta.url)))
  }
- if(req.method==='GET'&&['/','/app.js','/style.css','/roi.js','/performance.js','/analytics-core.mjs'].includes(url)){
- res.setHeader('Content-Type',({'/':'text/html','/app.js':'text/javascript','/roi.js':'text/javascript','/performance.js':'text/javascript','/analytics-core.mjs':'text/javascript','/style.css':'text/css'})[url]+'; charset=utf-8')
+ if(req.method==='GET'&&['/','/app.js','/style.css','/roi.js','/performance.js','/analytics-core.mjs','/live.js'].includes(url)){
+ res.setHeader('Content-Type',({'/':'text/html','/app.js':'text/javascript','/roi.js':'text/javascript','/performance.js':'text/javascript','/analytics-core.mjs':'text/javascript','/live.js':'text/javascript','/style.css':'text/css'})[url]+'; charset=utf-8')
  return res.end(readFileSync(new URL('../web'+(url==='/'?'/index.html':url),import.meta.url)))
  }
  const ip=req.socket.remoteAddress
@@ -101,6 +102,7 @@ export function build(env=process.env,dependencies={}){
  const cookie=req.headers.cookie?.split(/; */).find(c=>c.startsWith(cookieName+'='))?.split('=')[1]
  const workspace=/^[a-f0-9]{64}$/.test(cookie||'')?cookie:null
  const scope=workspace?hash(workspace).toString('hex'):null
+ if(url==='/api/live/status'&&req.method==='GET')return out({ready:live.ready(),model:'gemini-live-1'})
  if(url==='/api/options'){
  if(store&&!scope)res.setHeader('Set-Cookie',cookieName+'='+randomBytes(32).toString('hex')+'; Path=/; HttpOnly; SameSite=Strict'+(env.RENDER?'; Secure':''))
  const occupied=new Set(pg?await pg.occupied():[])
@@ -111,7 +113,7 @@ export function build(env=process.env,dependencies={}){
  ensure(req.headers['content-type']?.split(';')[0]==='application/json','JSON required',415)
  const job=/^\/api\/wf\/(0[1-9]|10)$/.exec(url)
  const op=job?jobs[Number(job[1])]:url.slice(5)
- ensure(job||op.startsWith('knowledge/')||['chat','intake','update','optout','erase','handoff','book','request-escalation','telemetry',...staff].includes(op),'Unknown route',404)
+ ensure(job||op.startsWith('knowledge/')||['live/start','chat','intake','update','optout','erase','handoff','book','request-escalation','telemetry',...staff].includes(op),'Unknown route',404)
  const knowledgeOp=!job&&['knowledge/list','knowledge/history','knowledge/edit','knowledge/approve','knowledge/disable'].includes(op)
  const privileged=!!job||staff.includes(op)||knowledgeOp
  if(store&&!job)ensure(scope,'Refresh to initialise your demo',401)
@@ -126,6 +128,7 @@ export function build(env=process.env,dependencies={}){
  const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(x)
  if(!privileged||['intake','call','optout','book','handoff','request-escalation','telemetry'].includes(op))ensure(uuid(b.session_id),'Session required')
  else delete b.session_id
+ if(op==='live/start')return out(await live.start(b,scope))
  const partition=job?'automation':scope
  if(op==='telemetry'){
   ensure(['voice_recognition_failure','guardian_marked_misunderstood','human_escalation_request'].includes(b.signal),'Unknown analytics signal',400)
@@ -214,3 +217,4 @@ if(process.argv[1]===fileURLToPath(import.meta.url)){
  }
  build(env).listen(Number(env.PORT||3000),env.RENDER?'0.0.0.0':'127.0.0.1')
 }
+

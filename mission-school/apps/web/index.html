@@ -87,4 +87,21 @@
 <form id="roiForm" class="roi-grid">
 <label>Monthly admission enquiries<input id="roiEnquiries" type="number" min="0" max="1000000" value="200" required></label><label>Missed enquiry percentage<input id="roiMissed" type="number" min="0" max="100" step=".1" value="15" required></label><label>Recoverable missed enquiry percentage<input id="roiRecovery" type="number" min="0" max="100" step=".1" value="50" required></label><label>Average conversation duration (minutes)<input id="roiDuration" type="number" min="0" max="240" step=".1" value="8" required></label><label>Receptionist monthly salary (₹)<input id="roiSalary" type="number" min="0" max="100000000" value="20000" required></label><label>Monthly working hours<input id="roiWorkHours" type="number" min="0" max="744" value="176" required></label><label>Admission conversion rate from recovered enquiries (%)<input id="roiConversion" type="number" min="0" max="100" step=".1" value="10" required></label><label>Average annual school fee (₹)<input id="roiFee" type="number" min="0" max="100000000" value="40000" required></label><label>Contribution margin (%)<input id="roiMargin" type="number" min="0" max="100" step=".1" value="35" required></label><label>Monthly AI operating cost (₹)<input id="roiCost" type="number" min="0" max="100000000" value="5000" required></label><label>One-time setup cost (₹)<input id="roiSetup" type="number" min="0" max="100000000" value="15000" required></label><label>Available admission capacity (students/month)<input id="roiCapacity" type="number" min="0" max="1000000" value="20" required></label></form>
 <div id="roiResults" class="performance-grid" aria-live="polite"></div><div class="analytics-grid"><section><h2>Benefit / cost overview</h2><div id="roiChart" class="analytics-bars"></div></section><section><h2>Scenario comparison</h2><div id="roiScenarios"></div></section></div><p id="roiAssumptions" class="analytics-footnote"></p></section>
-<p id="notice" role="status" aria-live="polite"></p><footer>Powered by अGyan360 · Simulated CRM, notifications and calendar · No messages sent</footer></main><script type="module" src="/app.js"></script><script type="module" src="/roi.js"></script><script type="module" src="/performance.js"></script></body></html>
+<p id="notice" role="status" aria-live="polite"></p><footer>Powered by अGyan360 · Simulated CRM, notifications and calendar · No messages sent</footer></main><dialog id="geminiLiveDialog" class="gemini-live-dialog" aria-labelledby="geminiLiveTitle">
+<div class="gemini-live-head"><span class="gemini-live-brand">आ · Aarohi Live</span><button type="button" id="liveClose" class="live-close" aria-label="Close Live voice">×</button></div>
+<div class="gemini-live-orb" id="liveOrb"><div class="welcome-portrait"></div></div>
+<h2 id="geminiLiveTitle">Talk to Aarohi</h2><p class="live-description">Natural Hindi, English &amp; Hinglish voice · Gemini Live</p>
+<p id="geminiLiveState" class="live-state" role="status">Checking Live availability…</p>
+<div id="liveSetup">
+<label class="live-code-label">Demo access code <input type="password" id="liveCode" autocomplete="off" placeholder="Enter your pilot code" maxlength="128"></label>
+<label class="live-consent"><input type="checkbox" id="liveConsent"> I am 18+ and consent to sending my microphone audio to Google for this fictional demo. I will not share real names, contact details or student data.</label>
+<button type="button" class="live-primary" id="liveStart" disabled>Start Live conversation</button>
+</div>
+<div id="liveControls" hidden><div class="live-control-row"><button type="button" id="liveMute" aria-pressed="false">Mute mic</button><button type="button" id="liveStop" class="live-stop">End call</button></div><div id="liveTimer" aria-live="off"></div></div>
+<audio id="liveAudio" autoplay playsinline></audio>
+<div id="liveCaptions" aria-live="polite" hidden></div>
+<button type="button" id="livePlay" hidden>Enable voice playback</button>
+<button type="button" id="liveFallback" class="live-fallback">Use existing voice / text chat</button>
+<p class="live-private">3-minute pilot session · No real personal details · No automatic recording in Aarohi or CRM.</p>
+</dialog><script type="module" src="/app.js"></script><script type="module" src="/roi.js"></script><script type="module" src="/performance.js"></script><script type="module" src="/live.js"></script></body></html>
+
