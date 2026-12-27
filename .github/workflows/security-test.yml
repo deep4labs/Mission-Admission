@@ -10,17 +10,29 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: mission-school
+        working-directory: pinned/mission-school
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.sha }}
+          path: audit
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
           ref: 9951d9fa4909ebf150edea0fe7b37cb98340b2e0
+          path: pinned
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
       - run: node --version
-      - run: git rev-parse HEAD
+      - run: test "$(git rev-parse HEAD)" = 9951d9fa4909ebf150edea0fe7b37cb98340b2e0
       - run: npm ci --no-audit --no-fund
       - run: npm run check
       - run: npm test
-# run
+      - name: Run isolated security tests
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p security-audit
+          cp ../../audit/mission-school/security-audit/security.test.mjs security-audit/
+          node --test security-audit/security.test.mjs
