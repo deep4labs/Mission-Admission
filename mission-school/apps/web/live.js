@@ -108,7 +108,7 @@ if(dialog&&typeof dialog.showModal==='function'){
   }
  }
  const openLive=()=>{release();dialog.showModal();void availability()}
- talk.onclick=openLive;workspaceTalk.onclick=openLive
+ talk.onclick=openLive;workspaceTalk.onclick=openLive;el('mobileLive').onclick=openLive
  consent.onchange=()=>{if(!consent.checked&&(active||connecting))release('Consent withdrawn. Microphone is off.');else updateStart()}
  code.oninput=updateStart;start.onclick=()=>void connect()
  el('liveStop').onclick=()=>release()

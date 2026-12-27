@@ -56,7 +56,10 @@ export function receptionTurn(history,lang,prior={}){
  // interprets guardian intent without fabricating school facts or storing raw PII.
  const humanReply=conversationalReply(history,lang,state)
  if(humanReply&&humanReply.kind==='stop')return say('stop',humanReply.reply)
- if(humanReply&&humanReply.kind==='greeting')return say('social',humanReply.reply)
+ if(humanReply&&humanReply.kind==='greeting'){
+  const first=!history.some(x=>x.role==='model')
+  return say('social',first?t('नमस्ते! मैं आरोही हूँ, स्कूल की AI रिसेप्शनिस्ट। बताइए, मैं आपकी क्या मदद कर सकती हूँ?','Namaste! Main Aarohi hoon, school ki AI receptionist. Batayiye, kaise madad karun?','Hello! I’m Aarohi, the school’s AI receptionist. How can I help you?'):humanReply.reply)
+ }
  if(humanReply&&humanReply.kind==='social'&&identity.test(q))return say('social',t('मैं आरोही हूँ। मैं स्कूल की AI रिसेप्शनिस्ट हूँ।','Main Aarohi hoon, school ki AI receptionist.','I’m Aarohi, the school’s AI receptionist.'))
  if(humanReply&&humanReply.kind==='handoff'){
   const kind=/\b(?:real person|human|real human)\b|इंसान से|व्यक्ति से/u.test(q)?'human':/\bcounsellor\b|काउंसलर|काउन्सलर/u.test(q)?'counsellor':'support'
@@ -80,7 +83,7 @@ export function receptionTurn(history,lang,prior={}){
   if(!retrieve(q).length&&!frame.staff&&!frame.grievance&&!frame.followup&&!frame.indirectVisit&&!frame.choice&&!frame.overwhelmed){
    if(acts.identity)return say('social',t('मैं आरोही हूँ, स्कूल की AI रिसेप्शनिस्ट, इंसान नहीं।','Main Aarohi hoon, school ki AI receptionist, insaan nahi.','I’m Aarohi, the school’s AI receptionist, not a human.'))
    if(acts.wellbeing)return say('social',t('मैं ठीक हूँ, धन्यवाद! उम्मीद है आप भी ठीक हैं।','Main theek hoon, shukriya! Umeed hai aap bhi theek hain.','I’m doing well, thank you! I hope you are too.'))
-   if(acts.greeting&&!greeting.test(q))return say('social',t('नमस्कार! जी, बताइए, मैं सुन रही हूँ।','Namaskar! Ji, batayiye, main sun rahi hoon.','Hello! I’m listening. How can I help?'))
+   if(acts.greeting&&!greeting.test(q))return say('social',t('नमस्कार! बताइए, मैं सुन रही हूँ।','Namaskar! batayiye, main sun rahi hoon.','Hello! I’m listening. How can I help?'))
   }
  }
  const situation=situationReply(frame,state,lang,old,prior)
@@ -102,7 +105,7 @@ export function receptionTurn(history,lang,prior={}){
  }
  if(d.assignedChildren.length>=2){
   state.intent='admission';const list=d.assignedChildren.map(i=>t('बच्चा '+(i+1)+': ','Child '+(i+1)+': ','Child '+(i+1)+': ')+replyGrade(state.children[i],lang)).join(' · ')
-  return say('admission',t('जी, दोनों की जानकारी अलग रख ली है। ','Ji, alag-alag details rakh li hain. ','Got it. I’ll keep their details separate. ')+list+'.')
+  return say('admission',t('दोनों की जानकारी अलग रख ली है। ','Alag-alag details rakh li hain. ','Got it. I’ll keep their details separate. ')+list+'.')
  }
  if(state.children.length>1&&/\b(?:both|all) (?:children|kids|of them)|दोनों बच्च|दोनों की|dono bachch|dono ki/u.test(q)&&/fees|fee|फीस|शुल्क/u.test(q)){
   const list=state.children.map((c,i)=>t('बच्चा '+(i+1)+': ','Child '+(i+1)+': ','Child '+(i+1)+': ')+(replyGrade(c,lang)||t('कक्षा तय नहीं','class undecided','class undecided'))).join(' · ')
@@ -110,36 +113,36 @@ export function receptionTurn(history,lang,prior={}){
  }
  if(state.children.length>1&&state.children.some(c=>!c.grade)&&/\b(?:two children|two kids|three children|three kids|four children|four kids|both children|do bachche|do bacche|teen bachche|char bachche)\b|[दोतीनचार]+ बच्च|एक बेटा.*एक बेटी/u.test(q)&&state.grade){
   const next=state.children.findIndex(c=>!c.grade)
-  state.intent='admission';return say('admission',t('जी, हर बच्चे की कक्षा अलग रखूँगी। बच्चे '+(next+1)+' की कक्षा बताइए।','Ji, har bachche ki class alag rakhungi. Child '+(next+1)+' ki class batayein.','Of course, I’ll keep each child separate. Please tell me the class for child '+(next+1)+'.'),[],null,'grade:'+next)
+  state.intent='admission';return say('admission',t('हर बच्चे की कक्षा अलग रखूँगी। बच्चे '+(next+1)+' की कक्षा बताइए।','Har bachche ki class alag rakhungi. Child '+(next+1)+' ki class batayein.','Of course, I’ll keep each child separate. Please tell me the class for child '+(next+1)+'.'),[],null,'grade:'+next)
  }
  if(state.children.length>2&&!state.grade&&/\b(?:three|four|3|4) (?:children|kids)|तीन बच्च|चार बच्च|teen bachche|char bachche/u.test(q)){
-  state.intent='admission';return say('admission',t('जी, हर बच्चे की कक्षा अलग रखूँगी। पहले बच्चे की कक्षा बताइए।','Ji, har bachche ki class alag rakhungi. Pehle child ki class batayein.','I’ll keep each child’s details separate. Please tell me the class for child 1.'),[],null,'grade:0')
+  state.intent='admission';return say('admission',t('हर बच्चे की कक्षा अलग रखूँगी। पहले बच्चे की कक्षा बताइए।','Har bachche ki class alag rakhungi. Pehle child ki class batayein.','I’ll keep each child’s details separate. Please tell me the class for child 1.'),[],null,'grade:0')
  }
  if(/\b(?:two children|two kids|both children|do bachche|do bacche)\b|दो बच्च|एक बेटा.*एक बेटी/u.test(q)&&!state.grade){
   state.intent='admission';return say('admission',t('समझ गई, दो बच्चों के लिए अलग-अलग जानकारी रखूँगी। पहले बड़े बच्चे की कक्षा बताइए।','Samajh gayi, dono bachchon ki jaankari alag rakhoongi. Pehle bade bachche ki class batayiye.','Understood, I’ll keep the two children’s details separate. Which class is the older child considering?'),[],null,'grade:0')
  }
- if(attention.test(q))return say('social',t('जी, बताइए। मैं सुन रही हूँ।','Ji, batayiye. Main sun rahi hoon.','Of course. I’m listening.'))
+ if(attention.test(q))return say('social',t('बताइए। मैं सुन रही हूँ।','Batayiye. Main sun rahi hoon.','Of course. I’m listening.'))
  if(identity.test(q))return say('social',t('मैं आरोही हूँ। मैं स्कूल की AI रिसेप्शनिस्ट हूँ और स्कूल से जुड़ी जानकारी देने में आपकी मदद कर सकती हूँ।','Main Aarohi hoon, school ki AI receptionist. School ki jaankari mein madad kar sakti hoon.','My name is Aarohi. I’m the school’s AI receptionist.'))
- if(greeting.test(q)){const first=!history.some(x=>x.role==='model');return say('social',first?t('नमस्ते! मैं आरोही हूँ, स्कूल की AI रिसेप्शनिस्ट। बताइए, मैं आपकी क्या मदद कर सकती हूँ?','Namaste! Main Aarohi hoon, school ki AI receptionist. Batayiye, kaise madad karun?','Hello! I’m Aarohi, the school’s AI receptionist. How can I help you?'):t('नमस्ते! जी, बताइए।','Namaste! Ji, batayiye.','Hello again! I’m listening.'))}
- if(/^(?:ok|okay|haan|han|ji|ठीक है|जी|हाँ|हां|अच्छा|alright)$/.test(q)&&old.kind==='repair')return say('ack',t('जी, ठीक है।','Ji, theek hai.','Of course.'))
+ if(greeting.test(q)){const first=!history.some(x=>x.role==='model');return say('social',first?t('नमस्ते! मैं आरोही हूँ, स्कूल की AI रिसेप्शनिस्ट। बताइए, मैं आपकी क्या मदद कर सकती हूँ?','Namaste! Main Aarohi hoon, school ki AI receptionist. Batayiye, kaise madad karun?','Hello! I’m Aarohi, the school’s AI receptionist. How can I help you?'):t('नमस्ते! बताइए।','Namaste! Batayiye.','Hello again! I’m listening.'))}
+ if(/^(?:ok|okay|haan|han|ji|ठीक है|जी|हाँ|हां|अच्छा|alright)$/.test(q)&&old.kind==='repair')return say('ack',t('ठीक है।','Theek hai.','Of course.'))
  if(!['social','help','ack','repair','clarify','off-topic'].includes(old.kind)&&d.clarification?.endsWith('session'))return say('admission',pastReply(d,lang))
  if(['urgent','frustration','rephrase','stop','human','privacy'].includes(old.kind))return say(old.kind,old.reply,[],old.action||null)
  // A short ordinal after an admission question or a correction is a class answer.
  if(state.grade&&gradeFragment.test(frame.focus)&&(state.intent==='admission'||state.intent==='visit'||state.intent==='information'||/^(?:class|grade|कक्षा|क्लास|kaksha) /.test(q))){state.intent=state.intent||'admission'
   const grade=replyGrade(state,lang)
   if(state.children.length>1&&state.children.some(c=>!c.grade)&&typeof prior.pending==='string'&&prior.pending.startsWith('grade:')){const next=state.children.findIndex(c=>!c.grade);return say('admission',t(grade+' समझ गई। अब बच्चे '+(next+1)+' की कक्षा बताइए।',grade+' samajh gayi. Ab child '+(next+1)+' ki class batayein.','Got it, '+grade+'. Please tell me the class for child '+(next+1)+'.'),[],null,'grade:'+next)}
-  return say('admission',(correction.test(q)||frame.interrupted)?t('जी, समझ गई। '+grade+' के लिए दाखिले की जानकारी चाहिए।','Ji, samajh gayi. '+grade+' ke liye admission ki jaankari chahiye.','Understood, you mean '+grade+'.'):t('ठीक है, '+grade+' के लिए। आप फीस या दाखिले की प्रक्रिया के बारे में जान सकते हैं।','Theek hai, '+grade+' ke liye. Fees ya admission process ke baare mein pooch sakte hain.','Got it, '+grade+'. You can ask about fees or the admission process.'))
+  return say('admission',(correction.test(q)||frame.interrupted)?t('समझ गई। '+grade+' के लिए दाखिले की जानकारी चाहिए।','Samajh gayi. '+grade+' ke liye admission ki jaankari chahiye.','Understood, you mean '+grade+'.'):t('ठीक है, '+grade+' के लिए। आप फीस या दाखिले की प्रक्रिया के बारे में जान सकते हैं।','Theek hai, '+grade+' ke liye. Fees ya admission process ke baare mein pooch sakte hain.','Got it, '+grade+'. You can ask about fees or the admission process.'))
  }
  const invalid=q.match(/(?:\b(?:class|grade|kaksha)\s*|कक्षा\s*|क्लास\s*)(9|1[0-9]|[2-9][0-9])(?:\b|$)/u)
  if(invalid){state.grade=null;state.children[state.activeChild].grade=null;state.known.grade=null;return say('admission',t('कक्षा '+invalid[1]+' इस डेमो में उपलब्ध नहीं है। यहाँ नर्सरी से कक्षा 8 तक की जानकारी है।','Class '+invalid[1]+' demo mein available nahi hai. Nursery se Class 8 tak ki jaankari hai.','Class '+invalid[1]+' is not included in this demo. It covers Nursery through Class 8.'))}
  if(state.grade&&/\b(?:older|younger|elder|second child|first child|bada|badi|chhota|chhoti)\b|बड़[ाीे] (?:बच्च|बेट|वाल)|छोट[ाीे] (?:बच्च|बेट|वाल)|पहले बच्च|दूसरे बच्च/u.test(q)&&!amount.test(q)&&!/fees|फीस|bus|बस|documents|दस्तावेज/.test(q)){
-  state.intent='admission';const g=replyGrade(state,lang);return say('admission',t('जी, इस बच्चे के लिए '+g+' समझ गई। दोनों बच्चों की कक्षाएँ अलग रखूँगी।','Ji, is bachche ke liye '+g+' samajh gayi. Dono ki classes alag rakhoongi.','Understood, '+g+' for this child. I’ll keep the two grades separate.'))
+  state.intent='admission';const g=replyGrade(state,lang);return say('admission',t('इस बच्चे के लिए '+g+' समझ गई। दोनों बच्चों की कक्षाएँ अलग रखूँगी।','Is bachche ke liye '+g+' samajh gayi. Dono ki classes alag rakhoongi.','Understood, '+g+' for this child. I’ll keep the two grades separate.'))
  }
  if(d.clarification?.endsWith('session'))return say('admission',pastReply(d,lang))
  // A generic admission enquiry should ask for the class only when unknown.
  if(admit.test(q)&&want.test(q)&&!state.grade&&!/fees|फीस|documents|दस्तावेज|bus|बस|प्रक्रिया|process/.test(q)){
   state.intent='admission'
-  return say('admission',t('जी ज़रूर। किस कक्षा के लिए दाखिले की जानकारी चाहिए?','Ji zaroor. Admission kis class ke liye chahiye?','Of course. Which class are you considering?'))
+  return say('admission',t('ज़रूर। किस कक्षा के लिए दाखिले की जानकारी चाहिए?','Zaroor. Admission kis class ke liye chahiye?','Of course. Which class are you considering?'))
  }
  // Grounded lexical retrieval. Split conjunctions and independently rank questions.
  const focus=frame.focus||q

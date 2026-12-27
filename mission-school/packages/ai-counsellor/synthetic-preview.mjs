@@ -3,7 +3,7 @@
 import {faqEntries} from '../school-knowledge/knowledge.mjs'
 import {normalizeGuardian} from '../school-knowledge/guardian-intent.mjs'
 const safe=new Map(faqEntries.flatMap(e=>Object.values(e.questions).map(q=>[normalizeGuardian(q),{question:q,topic:e.topic}])))
-const triples={hi:['जी। ','ज़रूर। '],hinglish:['Ji. ','Zaroor. '],en:['Of course. ','Certainly. ']}
+const triples={hi:['बिल्कुल। ','ज़रूर। '],hinglish:['Bilkul. ','Zaroor. '],en:['Of course. ','Certainly. ']}
 export async function selectSyntheticTone(env,body,turn,fetcher=fetch){
  if(env.APP_ENV!=='staging'||body.allowAI!==true||body.syntheticAdult!==true||!env.GEMINI_API_KEY||!env.GEMINI_MODEL||!turn.knowledge?.length||turn.action||turn.kind==='privacy'||turn.kind==='urgent')return null
  const last=normalizeGuardian(body.history.at(-1)?.text)

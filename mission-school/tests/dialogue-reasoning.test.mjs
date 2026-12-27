@@ -79,3 +79,19 @@ test('fresh holdout remains separate and is not used to tune interpreter rules',
  assert.equal(holdout.length,5)
  assert.ok(holdout.every(([label,utterance])=>label&&utterance.length>10))
 })
+
+test('Aarohi introduces herself on the first greeting and avoids Ji in common replies',async()=>{
+ const {receptionTurn}=await import('../packages/school-knowledge/reception.mjs')
+ for(const [language,hello,admission,identity] of [
+  ['hi','Hello','मुझे बेटे का एडमिशन कराना है',/आरोही/],
+  ['hinglish','Namaste','Mere bete ka admission karana hai',/Aarohi/],
+  ['en','Hello','I want an admission',/Aarohi/]
+ ]){
+  const first=receptionTurn([{role:'user',text:hello}],language)
+  assert.match(first.reply,identity)
+  for(const text of [hello,admission,language==='hi'?'अच्छा सुनो':'Listen please']){
+   const r=receptionTurn([{role:'user',text}],language)
+   assert.doesNotMatch(r.reply,/(?:^|\s)(?:जी|ji)(?:[\s,।.!?]|$)/iu)
+  }
+ }
+})

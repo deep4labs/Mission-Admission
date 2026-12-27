@@ -518,7 +518,7 @@ if (document.getElementById('stitchWelcome') && document.getElementById('recepti
   if(voice){
    $('browserVoiceFallback').open=true;$('voiceConsent').scrollIntoView({block:'center'});$('voiceConsent').focus();
   }else{
-   $('question').scrollIntoView({block:'center'});$('question').focus();
+   window.scrollTo({top:0,behavior:'instant'});$('question').focus({preventScroll:true});
   }
  }
  $('welcomeTalk').onclick=()=>openConversation(true);
