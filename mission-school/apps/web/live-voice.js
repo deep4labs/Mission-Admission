@@ -85,14 +85,24 @@
    const c=message.serverContent;if(!c)return
    // Input and output transcription messages can arrive independently. No raw
    // transcript is persisted, placed in ordinary history, or sent to local CRM.
+   // Track confirmed utterance boundaries. An interruption may precede, follow,
+   // or carry the new input transcription; do not append it to a prior question.
+   if(c.interrupted){
+    flush(r);r.outputText='';r.complete=false
+    if(!r.interruptInputStarted){r.inputText='';r.inputFinished=false}
+   }
    if(typeof c.inputTranscription?.text==='string'){
-    if(r.complete){r.inputText=r.outputText='';r.complete=false}
+    if(r.complete||r.inputFinished){
+     r.interruptInputStarted=r.sources.size>0||(!r.complete&&!!r.outputText)
+     r.inputText=r.outputText='';r.complete=false;r.inputFinished=false
+    }
     r.inputText+=c.inputTranscription.text
+    r.inputFinished=c.inputTranscription.finished===true
     if(r.inputText.length>1200||likelySensitive(r.inputText)){dispose(r,'private');return}
     if(stopRequested(r.inputText)){dispose(r,'spoken-stop');return}
    }
    if(c.interrupted){
-    flush(r);r.outputText='';r.complete=false;options.onInterruption?.();state(r,'listening')
+    r.interruptInputStarted=false;options.onInterruption?.();state(r,'listening')
     options.onTranscript?.(r.inputText,'')
     return // never enqueue an interrupted generation's remaining audio
    }
@@ -103,7 +113,7 @@
    options.onTranscript?.(r.inputText,r.outputText)
    if(c.inputTranscription?.finished===true&&!r.sources.size)state(r,'thinking')
    try{for(const part of c.modelTurn?.parts||[])if(part.inlineData)play(r,part.inlineData)}catch{dispose(r,'playback');return}
-   if(c.turnComplete){r.complete=true;if(!r.sources.size)state(r,'listening')}
+   if(c.turnComplete){r.complete=true;r.interruptInputStarted=false;if(!r.sources.size)state(r,'listening')}
   }
   async function start(params){
    // Explicit caller-side click plus current consent are mandatory. This
@@ -111,7 +121,7 @@
    if(current)return false
    if(options.canContinue?.(params)!==true){options.onEnd?.('consent');return false}
    if(!supported()){options.onEnd?.('unsupported');return false}
-   const r=current={params,closed:false,requested:true,reported:false,sources:new Set(),timers:new Set(),nextAudio:0,inputText:'',outputText:'',complete:false}
+   const r=current={params,closed:false,requested:true,reported:false,sources:new Set(),timers:new Set(),nextAudio:0,inputText:'',outputText:'',complete:false,inputFinished:false,interruptInputStarted:false}
    state(r,'starting')
    try{
     // AudioContext activation is synchronous in the explicit gesture; mic is
