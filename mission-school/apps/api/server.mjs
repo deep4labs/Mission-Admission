@@ -77,10 +77,20 @@ export function build(env=process.env,dependencies={}){
  res.setHeader('Content-Security-Policy',"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
  function out(data,code=200){res.writeHead(code,{'content-type':'application/json'});res.end(JSON.stringify(data))}
  try{
- await startup
- // Route by path, not tracking or cache-busting query parameters.
+ // Landing on staging should not have to wait for database initialization.
  const path=(req.url||'').split('?',1)[0]
  const url=path==='/index.html'?'/':path, now=Date.now()
+ if(url==='/' && (req.method==='GET'||req.method==='HEAD') &&
+    env.APP_ENV==='staging' && env.RENDER_SERVICE_ID==='srv-dcmb5se1egvs73dsk5l0'){
+  // The Pages site's "Open live demo" link must still reach the full app.
+  const source=new URLSearchParams(req.url.slice(path.length)).get('source')
+  if(source!=='github'){
+   // Never forward the incoming query, referrer or fragment to another origin.
+   res.writeHead(302,{'Location':'https://deep4labs.github.io/Mission-Admission/#','Referrer-Policy':'no-referrer'})
+   return res.end()
+  }
+ }
+ await startup
  if(url==='/healthz'&&pg)await pg.transaction(null,()=>true)
  if(url==='/healthz')return out({ok:true,mode:'synthetic',storage:pg?'postgres':store?'sqlite':'local',revision:env.RENDER_GIT_COMMIT?.slice(0,12)})
  if(req.method==='GET'&&['/stitch-campus.jpg','/stitch-portrait.jpg'].includes(url)){
