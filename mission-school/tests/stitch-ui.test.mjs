@@ -85,3 +85,17 @@ test('Stitch portrait is served under the existing same-origin policy',async t=>
  assert.equal(createHash('sha256').update(new Uint8Array(await image.arrayBuffer())).digest('hex'),
   'e6d7b1d69a13140e16e46002c6b890b3d4030c34965dafe668665fb3421dd259')
 })
+
+test('modern reception shows native live as the primary voice entry point and hides the browser backup in settings',()=>{
+ const html=fs.readFileSync('apps/web/index.html','utf8'),live=fs.readFileSync('apps/web/live.js','utf8')
+ const chat=html.slice(html.indexOf('<div id="receptionWorkspace"'),html.indexOf('<div id="booking"'))
+ assert.match(chat,/modern-reception/)
+ assert.match(chat,/id="workspaceLive"[^>]*>.*Start live voice/)
+ assert.match(chat,/<details[^>]*id="browserVoiceFallback">/)
+ assert.ok(chat.indexOf('id="browserVoiceFallback"')<chat.indexOf('id="mic"'))
+ assert.ok(chat.indexOf('id="log"')<chat.indexOf('id="workspaceLive"'))
+ assert.doesNotMatch(chat,/class="voice-card"|Live Transcript/)
+ assert.match(html,/id="liveFallback"[^>]*>Continue with text chat/)
+ assert.match(live,/talk.onclick=openLive;workspaceTalk.onclick=openLive/)
+ assert.match(live,/textChat\?\.click\(\)/)
+})

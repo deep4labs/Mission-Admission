@@ -49,7 +49,7 @@ function render(){
  }else{delete sessionStorage.agyanChat;delete sessionStorage.agyanContext}
  $('log').replaceChildren()
  for(const t of turns.length?turns:[{text:'नमस्ते! मैं आरोही हूँ, स्कूल की AI रिसेप्शनिस्ट। बताइए, मैं आपकी क्या मदद कर सकती हूँ?',role:'model'}]){
- const p=document.createElement('p');p.className=t.role;p.textContent=(t.engine?t.engine+' · ':'')+t.text;$('log').append(p)
+ const p=document.createElement('p');p.className=t.role;p.textContent=t.text;$('log').append(p)
  }
  $('log').scrollTop=$('log').scrollHeight
  $('optout').disabled=$('erase').disabled=!id; $('updateChoice').hidden=!id; if(!id)$('updateLead').checked=false
@@ -516,7 +516,7 @@ if (document.getElementById('stitchWelcome') && document.getElementById('recepti
  function openConversation(voice){
   welcome.hidden=true;workspace.hidden=false;
   if(voice){
-   $('voiceConsent').scrollIntoView({block:'center'});$('voiceConsent').focus();
+   $('browserVoiceFallback').open=true;$('voiceConsent').scrollIntoView({block:'center'});$('voiceConsent').focus();
   }else{
    $('question').scrollIntoView({block:'center'});$('question').focus();
   }

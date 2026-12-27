@@ -2,7 +2,7 @@
 const el=id=>document.getElementById(id)
 const dialog=el('geminiLiveDialog')
 if(dialog&&typeof dialog.showModal==='function'){
- const talk=el('welcomeTalk'),legacyTalk=talk.onclick
+ const talk=el('welcomeTalk'),textChat=el('welcomeChat'),workspaceTalk=el('workspaceLive')
  const state=el('geminiLiveState'),orb=el('liveOrb'),audio=el('liveAudio'),setup=el('liveSetup'),controls=el('liveControls'),start=el('liveStart'),consent=el('liveConsent'),code=el('liveCode'),caption=el('liveCaptions')
  let ready=false,peer=null,stream=null,channel=null,attempt=0,timer=null,connectTimer=null,deadline=0,muted=false,connecting=false,active=false
  const texts=new Map()
@@ -107,14 +107,15 @@ if(dialog&&typeof dialog.showModal==='function'){
    if(version===attempt)release(error?.name==='NotAllowedError'?'Microphone permission was denied. Allow it in browser site settings or use text.':error?.message?.startsWith('Gemini Live')||error?.message?.startsWith('Incorrect Live')||error?.message?.startsWith('Live demo')?error.message:'Could not connect to Live. Check your network and microphone permission.')
   }
  }
- talk.onclick=()=>{release();dialog.showModal();void availability()}
+ const openLive=()=>{release();dialog.showModal();void availability()}
+ talk.onclick=openLive;workspaceTalk.onclick=openLive
  consent.onchange=()=>{if(!consent.checked&&(active||connecting))release('Consent withdrawn. Microphone is off.');else updateStart()}
  code.oninput=updateStart;start.onclick=()=>void connect()
  el('liveStop').onclick=()=>release()
  el('liveMute').onclick=()=>{if(!active||!stream)return;muted=!muted;stream.getAudioTracks().forEach(track=>{track.enabled=!muted});el('liveMute').setAttribute('aria-pressed',String(muted));el('liveMute').textContent=muted?'Unmute mic':'Mute mic';status(muted?'Microphone muted':'Listening · Speak naturally',muted?'ready':'listening')}
  el('livePlay').onclick=()=>audio.play().then(()=>{el('livePlay').hidden=true}).catch(()=>status('Tap Enable voice playback to hear Aarohi.'))
  el('liveClose').onclick=()=>{release();dialog.close()}
- el('liveFallback').onclick=()=>{release();dialog.close();legacyTalk?.()}
+ el('liveFallback').onclick=()=>{release();dialog.close();textChat?.click()}
  dialog.addEventListener('cancel',()=>release());dialog.addEventListener('close',()=>release())
  window.addEventListener('pagehide',()=>release())
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&(connecting||active))release('Session ended while the page was hidden. Microphone is off.')})
