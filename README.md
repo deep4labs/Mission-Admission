@@ -1,3 +1,2 @@
-# Aarohi — agyan360
-Fictional school browser demo. v4.0: remembered offered topics, ordered multi-topic responses and voice queue, next/ordinal/replay contextual commands, full-utterance speech buffer, multilingual FAQ retrieval. No Phase 1 or paid service connections.
-Run `node test.cjs` for simulated acceptance tests.
+# Aarohi · GitHub Pages backup
+This public demo branch has a premium launcher to the live staging application, plus a local text-only reception fallback. The fallback imports the school knowledge and dialogue engine from staging revision 2d3e478a78836f6ae87735510026de7a1634d910. It uses no external network, microphone, secrets, analytics or CRM, and keeps conversation in memory. Live Gemini voice, consented CRM, booking and staff tools remain on the live staging server with the existing Supabase PostgreSQL database. Previous offline demo source is preserved in Git history. No production branch was changed.
