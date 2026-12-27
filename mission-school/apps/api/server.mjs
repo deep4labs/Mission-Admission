@@ -75,7 +75,7 @@ export function build(env=process.env,dependencies={}){
  const server=http.createServer(async(req,res)=>{
  res.setHeader('Cache-Control','no-store')
  res.setHeader('X-Content-Type-Options','nosniff')
- res.setHeader('Content-Security-Policy',"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+ res.setHeader('Content-Security-Policy',"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"+(live.browserAvailable()?"; connect-src 'self' wss://generativelanguage.googleapis.com":""))
  function out(data,code=200){res.writeHead(code,{'content-type':'application/json'});res.end(JSON.stringify(data))}
  try{
  await startup
@@ -86,8 +86,8 @@ export function build(env=process.env,dependencies={}){
   res.setHeader('Content-Type','image/png')
   return res.end(readFileSync(new URL('../web/aarohi.png',import.meta.url)))
  }
- if(req.method==='GET'&&['/','/app.js','/style.css','/roi.js','/performance.js','/analytics-core.mjs'].includes(url)){
- res.setHeader('Content-Type',({'/':'text/html','/app.js':'text/javascript','/roi.js':'text/javascript','/performance.js':'text/javascript','/analytics-core.mjs':'text/javascript','/style.css':'text/css'})[url]+'; charset=utf-8')
+ if(req.method==='GET'&&['/','/app.js','/style.css','/roi.js','/performance.js','/analytics-core.mjs','/live-voice.js','/live-audio-worklet.js'].includes(url)){
+ res.setHeader('Content-Type',({'/':'text/html','/app.js':'text/javascript','/roi.js':'text/javascript','/performance.js':'text/javascript','/analytics-core.mjs':'text/javascript','/live-voice.js':'text/javascript','/live-audio-worklet.js':'text/javascript','/style.css':'text/css'})[url]+'; charset=utf-8')
  return res.end(readFileSync(new URL('../web'+(url==='/'?'/index.html':url),import.meta.url)))
  }
  const ip=req.socket.remoteAddress
@@ -103,13 +103,13 @@ export function build(env=process.env,dependencies={}){
  if(store&&!scope)res.setHeader('Set-Cookie',cookieName+'='+randomBytes(32).toString('hex')+'; Path=/; HttpOnly; SameSite=Strict'+(env.RENDER?'; Secure':''))
  const occupied=new Set(pg?await pg.occupied():[])
  const available=slots(store?await store.read(scope||'empty'):db,now).filter(slot=>!occupied.has(Date.parse(slot)))
- return out({families,grades,stages,sessions,slots:available,sandbox:!!store,aiReady:!!(env.GEMINI_API_KEY&&env.GEMINI_MODEL)})
+ return out({families,grades,stages,sessions,slots:available,sandbox:!!store,aiReady:!!(env.GEMINI_API_KEY&&env.GEMINI_MODEL),...(live.browserAvailable()?{liveAvailable:true}:{})})
  }
  ensure(req.method==='POST'&&url.startsWith('/api/'),'Missing route',404)
  ensure(req.headers['content-type']?.split(';')[0]==='application/json','JSON required',415)
  const job=/^\/api\/wf\/(0[1-9]|10)$/.exec(url)
  const op=job?jobs[Number(job[1])]:url.slice(5)
- ensure(job||op.startsWith('knowledge/')||['chat','intake','update','optout','erase','handoff','book','request-escalation','telemetry','live/token','live/stop',...staff].includes(op),'Unknown route',404)
+ ensure(job||op.startsWith('knowledge/')||['chat','intake','update','optout','erase','handoff','book','request-escalation','telemetry','live/token','live/stop','live/pair','live/pair-status','live/approve-pair',...staff].includes(op),'Unknown route',404)
  const knowledgeOp=!job&&['knowledge/list','knowledge/history','knowledge/edit','knowledge/approve','knowledge/disable'].includes(op)
  const privileged=!!job||staff.includes(op)||knowledgeOp
  if(store&&!job)ensure(scope,'Refresh to initialise your demo',401)
@@ -125,6 +125,9 @@ export function build(env=process.env,dependencies={}){
  if(!privileged||['intake','call','optout','book','handoff','request-escalation','telemetry'].includes(op))ensure(uuid(b.session_id),'Session required')
  else delete b.session_id
  const partition=job?'automation':scope
+ if(op==='live/pair')return out(await live.pair(req,scope,b))
+ if(op==='live/pair-status')return out(await live.pairStatus(req,scope,b))
+ if(op==='live/approve-pair')return out(await live.approvePair(req,scope,b))
  if(op==='live/token')return out(await live.mint(req,scope,b))
  if(op==='live/stop')return out(await live.stop(req,scope,b))
  if(op==='telemetry'){
