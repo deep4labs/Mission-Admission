@@ -47,14 +47,3 @@ export function createLiveGateway(env,fetcher=fetch,clock=Date.now){
  }
  return {ready,start}
 }
-
-export function liveProbeConfig(env){
- const data={language:'en'}
- const voice=/^[A-Za-z][A-Za-z0-9_-]{0,39}$/.test(env.GEMINI_LIVE_VOICE||'')?env.GEMINI_LIVE_VOICE:'Aoede'
- return {model:LIVE_MODEL,store:false,system_instruction:system(data.language),generation_config:{
-   thinking_level:'minimal',
-   speech_config:[{voice,language:data.language==='en'?'en-IN':'hi-IN'}],
-   // Use automatic barge-in. The deployed v1beta endpoint rejects the activity_handling override.
-   audio_config:{vad_mode:'auto'}
-  }}
-}
