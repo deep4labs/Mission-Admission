@@ -267,3 +267,25 @@ test('Live quota failure shows explicit text fallback; no old speech or new Live
  assert.equal(f.liveStarts.length,1);assert.equal(f.starts(),0);assert.equal(f.liveActive(),false)
  await f.type('Fees?');assert.equal(f.requests.filter(r=>r.url.endsWith('/chat')).length,1);assert.equal(f.liveStarts.length,1);assert.equal(f.starts(),0)
 })
+
+test('spoken stop remains a silent chat acknowledgement and cannot re-arm recognition',async()=>{
+ const f=await parent({chatReply:body=>{
+  const t=receptionTurn(body.history,body.language,body.state)
+  return {reply:t.reply,intent:t.kind,state:t.state,action:t.action}
+ }})
+ f.consent()
+ const oldRestart=await f.queue('बस का स्टॉप कहां है')
+ await f.dom.get('mic').click()
+ const silent=await f.say('आरोही, अब मत बोलो।')
+ assert.equal(silent.length,0)
+ assert.equal(f.dom.get('continuousConsent').checked,false)
+ const before=f.speech.length,starts=f.starts()
+ f.dom.get('repeat').click()
+ oldRestart();f.drain()
+ assert.equal(f.speech.length,before)
+ assert.equal(f.starts(),starts)
+ assert.equal(f.active(),0)
+ assert.equal(f.dom.get('chatAction').hidden,true)
+ await f.type('फीस की जानकारी चाहिए')
+ assert.equal(f.requests.at(-1).body.history.at(-1).text,'फीस की जानकारी चाहिए')
+})

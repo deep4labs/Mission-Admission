@@ -361,6 +361,14 @@ async function send(text,mode='text',resumeVersion=null){
  $('chatAction').hidden=!pendingAction
  $('chatAction').textContent=pendingAction==='visit'?'डेमो विज़िट फॉर्म खोलें':pendingAction==='complaint'?'नमूना शिकायत फॉर्म खोलें':pendingAction==='followup'?'डेमो फॉलो-अप फॉर्म खोलें':'डेमो काउंसलर फॉर्म खोलें'
  $('question').value=''
+ // Show the acknowledgement in chat only. A spoken acknowledgement would
+ // re-arm continuous recognition when synthesis ends.
+ if(d.intent==='stop'){
+  autoListenVersion++;voiceVersion++;lastSpoken=''
+  $('continuousConsent').checked=false
+  stopListening();speech()?.cancel();setVoice('ready')
+  return
+ }
  lastSpoken=d.reply
  if(mode==='voice'&&version===voiceVersion)speak(d.reply,resumeVersion)
  if(mode==='text'&&!$('reception').hidden){

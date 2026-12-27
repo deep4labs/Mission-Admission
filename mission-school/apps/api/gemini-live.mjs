@@ -2,6 +2,7 @@
 // bookings, parent credentials, microphone, or session UI are implemented here.
 import {createHash,timingSafeEqual,randomBytes} from 'node:crypto'
 import {faqEntries} from '../../packages/school-knowledge/knowledge.mjs'
+import {speechStop} from '../../packages/school-knowledge/safety-policy.mjs'
 import {normalizeGuardian} from '../../packages/school-knowledge/guardian-intent.mjs'
 
 export const LIVE_MODEL='gemini-live-1'
@@ -59,10 +60,7 @@ export function buildTokenRequest(language,rows,now=Date.now()){
 // Explicit stop commands prevent future minting even if the existing chat
 // router did not classify the utterance as a stop. This is not a live audio
 // detector: the Stage 3 client still has to close the actual socket.
-export function liveStopRequested(text){
- const q=normalizeGuardian(text)
- return /^(?:please )?(?:stop(?: now)?|stop (?:talking|speaking|listening)(?: now)?|do not (?:talk|speak|listen)(?: anymore)?|be quiet|shut up|(?:theek hai |thik hai |okay )?bas(?: ab (?:chup raho|band karo))?|(?:ab )?(?:chup raho|band karo|ruk jao|bas karo)|(?:अब )?(?:बस|बस करो|बंद करो|चुप रहो|रुको|रुकिए)|ठीक है बस(?: अब चुप रहो)?)(?: please| अभी| अब)?$/u.test(q)
-}
+export function liveStopRequested(text){return speechStop(normalizeGuardian(text))}
 function enabled(env,hasStore){
  const key=env.GEMINI_LIVE_API_KEY,secret=env.GEMINI_LIVE_OPERATOR_TOKEN
  return env.APP_ENV==='staging'&&hasStore&&env.GEMINI_LIVE_ENABLED==='true'&&

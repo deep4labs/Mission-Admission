@@ -106,10 +106,17 @@ const match=(a,b)=>a===b||(/^[a-z]+$/.test(a)&&/^[a-z]+$/.test(b)&&a.length>=5&&
 export function retrieve(query){
  const q=norm(query),tokens=words(q)
  if(!tokens.length)return []
+ // Distinguish daily dismissal from a school calendar holiday.
+ const dismissal=/(?:chh?ut+t?i|छुट्टी)/u.test(q)&&/(?:\b(?:dopahar|dopaher|shaam|kitne baje|time|timing|pickup|afternoon|evening)\b|दोपहर|कितने बजे|शाम|समय|टाइम)/u.test(q)&&!/(?:holiday|vacation|winter|summer|छुट्टियां|सर्दी|गर्मी)/u.test(q)
  const ranked=rows.map(row=>{
+  if(dismissal&&row.topic==='holidays')return {topic:row.topic,score:0}
+  if(dismissal&&row.topic==='timings')return {topic:row.topic,score:10}
   let score=row.signals.test(q)?5:0
   if(domainSignals[row.topic]?.test(q))score=Math.max(score,6)
-  if(row.topic==='books'&&/\bbook (?:a |the )?(?:visit|appointment|slot|anything)\b/.test(q))return {topic:row.topic,score:0}
+  // Route-specific times and fares outrank generic hours and tuition
+  // within one clause. Other clauses are ranked independently.
+  if(row.topic==='transport'&&/\b(?:bus|van|pickup|transport) (?:ka |ke |ki )?(?:time|timings?|schedule|charges?|fees?|fare|stop)\b|बस (?:का |की |के )?(?:समय|टाइम|किराया|फीस|स्टॉप)/u.test(q))score=Math.max(score,11)
+  if(row.topic==='books'&&/\bbook (?:(?:a|an|the|our|my|actual|real|school|campus|demo|new|another|free|first|next) ){0,5}(?:visit|appointment|slot|tour|meeting|anything)\b/.test(q))return {topic:row.topic,score:0}
   for(const variants of row.questions)for(const phrase of variants.split('|')){
    const w=words(phrase)
    if(norm(phrase)===q)score=Math.max(score,12)
