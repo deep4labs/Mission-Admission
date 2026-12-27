@@ -12,7 +12,7 @@ const rx={
  stop:/^(?:stop(?: talking)?(?: not interested)?|not interested|cancel|leave it|forget it|no more|don't continue|do not continue|unsubscribe|रोक|बंद करो|नहीं चाहिए|रहने दो|मत करो|बस करो(?: अब नहीं)?|जाने दो|अभी नहीं)$/iu,
  hello:/^(?:hii+|hlo+|hi+|helo+|hello+|hey+|namaste|namste|namsate|namaskar)(?: aarohi)?$|^(?:नमस्ते|नमस्कार|हाय|हैलो|सुप्रभात|good morning|good evening)$/iu,
  thanks:/\b(thanks|thank you|thx|shukriya|dhanyavaad)\b|शुक्रिया|धन्यवाद/u,
- wellbeing:/\b(how are you|how r u|how's it going|kaisi ho|kaise ho|kya haal)\b|कैसी हो|कैसे हो|क्या हाल/u,
+ wellbeing:/\b(how are you|how r u|how's it going|kaisi ho|kaise ho|kya haal)\b|कैस[ीे] हो(?![\p{L}\p{M}])|क्या हाल/u,
  complaint:/\b(complaint|complain|bad experience|upset|angry|rude|problem|issue|unhappy|disappointed)\b|शिकायत|परेशान|गुस्सा|नाराज़|नाराज|समस्या|दिक्कत|बुरा अनुभव/u,
  money:/\b(can't afford|cannot afford|too expensive|expensive|budget|money problem|fees too high|costly|installment|instalment)\b|महंगा|महँगा|बजट|पैसे नहीं|पैसे.*(?:दिक्कत|कमी)|अफोर्ड|किस्त|फीस ज्यादा|शुल्क ज्यादा|आर्थिक समस्या/u,
  correction:/\b(no i meant|i mean|actually|correction|not that|wrong|rather|sorry i meant|instead)\b|मेरा मतलब|मतलब|नहीं मेरा|गलत समझे|असल में|दरअसल|सुधार/u,

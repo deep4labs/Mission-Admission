@@ -1,2 +1,7 @@
-# Aarohi · GitHub Pages backup
-This public demo branch has a premium launcher to the live staging application, plus a local text-only reception fallback. The fallback imports the school knowledge and dialogue engine from staging revision 2d3e478a78836f6ae87735510026de7a1634d910. It uses no external network, microphone, secrets, analytics or CRM, and keeps conversation in memory. Live Gemini voice, consented CRM, booking and staff tools remain on the live staging server with the existing Supabase PostgreSQL database. Previous offline demo source is preserved in Git history. No production branch was changed.
+# Aarohi on GitHub Pages
+
+Public fictional demo at https://deep4labs.github.io/Mission-Admission/ from the root of aarohi-sales-demo.
+
+The browser runs the bundled school FAQ and dialogue modules locally, retaining only the current page's conversation in memory. Device speech recognition requires explicit consent and a tap. Availability and network use depend on the browser's speech service. The chat works without Render. There is no background keep-alive.
+
+The live demo opens separately on the existing staging origin. It handles the pilot code, Gemini Live, synthetic enquiry forms, visit booking and CRM. This site does not forward questions or credentials to that server. Never add credentials or real records to this branch.

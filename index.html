@@ -1,5 +1,68 @@
 <!doctype html>
-<html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"><title>Aarohi · School Reception</title><link rel="stylesheet" href="./reception.css"></head>
-<body><header><a href="./" class="brand"><span>आ</span><div><strong>Sunrise Demo School</strong><small>by अGyan360</small></div></a><span class="secure">Fictional school demo</span></header>
-<main><section id="welcome"><div class="heading"><div><p class="eyebrow">ADMISSIONS &amp; RECEPTION</p><h1>Welcome to Sunrise</h1></div></div><div class="hero"><div class="campus" role="img" aria-label="Illustrative modern school campus"><span>School reception</span></div><div class="agent"><div class="photo"></div><h2>Meet Aarohi</h2><p>आपके स्कूल की intelligent receptionist.</p><p class="gold">हिंदी, English या Hinglish में बात करें।</p><a class="primary" href="https://agyan360-mission-school-staging.onrender.com/?source=github">Open live Aarohi ↗</a><button type="button" id="offline" class="secondary">Try text-only backup</button><small>Live voice, admissions and CRM are available in the live demo. The text-only backup runs independently in this browser.</small></div></div><p class="privacy">कोई real personal information साझा न करें।</p></section>
-<section id="backup" hidden><button type="button" id="back" class="back">← Back to reception</button><div class="heading"><div><h1>Chat with Aarohi</h1><p>Browser-only backup · No CRM or microphone access.</p></div><label>Language <select id="language"><option value="hi">हिन्दी</option><option value="en">English</option><option value="hinglish">Hinglish</option></select></label></div><div class="chat"><div class="chat-head"><div class="mini-photo"></div><div><strong>Aarohi</strong><small>Text backup · no network</small></div><button type="button" id="clear">Clear chat</button></div><div id="messages" role="log" aria-live="polite"></div><div class="chips"><button type="button" data-question="Eligibility">Eligibility</button><button type="button" data-question="Fees?">Fees</button><button type="button" data-question="Documents">Documents</button></div><form id="form"><input id="question" aria-label="Your question" placeholder="अपना सवाल लिखें…" maxlength="800" required><button class="primary" type="submit">Send ↗</button></form><p id="notice" role="status"></p></div><a class="live-link" href="https://agyan360-mission-school-staging.onrender.com/?source=github">Need voice, campus visit or admission CRM? Open the live demo ↗</a></section></main><footer>अGyan360 · Synthetic demo only</footer><script type="module" src="./reception.js"></script></body></html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Aarohi · Sunrise Demo School</title>
+  <link rel="stylesheet" href="./reception.css?v=28">
+  <script type="module" src="./reception.js?v=28"></script>
+</head>
+<body>
+<header>
+  <a class="brand" href="./"><span aria-hidden="true">आ</span><div><strong>Sunrise Demo School</strong><small data-t="brand">अGyan360 का काल्पनिक डेमो</small></div></a>
+  <select id="language" aria-label="भाषा चुनें"><option value="hi">हिन्दी</option><option value="en">English</option><option value="hinglish">Hinglish</option></select>
+</header>
+<main>
+  <div class="hero">
+    <section class="campus">
+      <div class="heading">
+        <p class="eyebrow" data-t="kicker">एडमिशन और रिसेप्शन</p>
+        <h1 data-t="welcome">Sunrise Demo School में आपका स्वागत है</h1>
+      </div>
+    </section>
+    <section class="agent" aria-labelledby="name">
+      <div class="intro">
+        <div class="photo"></div>
+        <div><h2 id="name" data-t="name">आरोही</h2><p class="gold" data-t="subtitle">आपकी AI रिसेप्शनिस्ट</p></div>
+        <button type="button" class="clear" id="clear" data-t="clear">चैट साफ करें</button>
+      </div>
+      <div id="messages" role="log" aria-live="polite" tabindex="0" aria-label="बातचीत"></div>
+      <div class="chips">
+        <button type="button" data-topic="admission" data-t="admission">एडमिशन</button>
+        <button type="button" data-topic="fees" data-t="fees">फीस</button>
+        <button type="button" data-topic="documents" data-t="documents">दस्तावेज़</button>
+        <button type="button" data-topic="bus" data-t="bus">बस</button>
+      </div>
+      <form id="form" autocomplete="off">
+        <input id="question" aria-label="अपना सवाल लिखें" placeholder="अपना सवाल लिखें…" maxlength="800" required>
+        <button id="send" type="submit" data-t="send">भेजें</button>
+      </form>
+      <button id="talk" class="primary" type="button" aria-expanded="false" aria-controls="voice">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/></svg>
+        <span data-t="talk">आरोही से बात करें</span>
+      </button>
+      <section id="voice" hidden>
+        <label><input id="consent" type="checkbox" autocomplete="off"><span data-t="consent">मैं डिवाइस की आवाज़ सेवा के लिए माइक की अनुमति देता/देती हूँ। ब्राउज़र ऑडियो बाहर भेज सकता है। सिर्फ काल्पनिक सवाल पूछें।</span></label>
+        <div class="voice-actions">
+          <button type="button" id="start" disabled data-t="start">बोलें</button>
+          <button type="button" id="repeat" data-t="repeat">जवाब सुनें</button>
+          <button type="button" id="stop" data-t="stop">रोकें</button>
+        </div>
+      </section>
+      <p id="notice" role="status"></p>
+      <small data-t="privacy">डेमो में असली नाम, फोन नंबर या बच्चे की जानकारी न दें।</small>
+      <noscript>Chat requires JavaScript. Use the live demo link below.</noscript>
+    </section>
+  </div>
+  <section class="full">
+    <div><h3 data-t="full">Gemini Live, एडमिशन फॉर्म और स्कूल विज़िट</h3>
+    <p data-t="detail">अलग डेमो खुलेगा। सर्वर शुरू होने में थोड़ा समय लग सकता है। Gemini Live के लिए पायलट कोड ज़रूरी है।</p></div>
+    <a id="live" href="https://agyan360-mission-school-staging.onrender.com/?source=github" target="_blank" rel="noopener noreferrer"><span data-t="live">लाइव डेमो खोलें</span> ↗</a>
+  </section>
+</main>
+<footer data-t="footer">अGyan360 · यहाँ बातचीत इसी पेज तक रहती है। कोई रिकॉर्ड या बुकिंग सेव नहीं होती।</footer>
+</body>
+</html>
