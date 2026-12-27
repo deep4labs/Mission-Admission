@@ -39,8 +39,6 @@ async function times(){options=await api('options');$('ai').checked=!!options.ai
  fill('callbackSlot',options.slots);for(const item of $('callbackSlot').options)item.textContent=localTime(item.value)
  $('aiLabel').hidden=!options.aiReady
  if(options.sandbox){
- $('token').hidden=false
- $('login').querySelector('button').textContent='Staff sign in'
  document.querySelector('footer').textContent=L('अGyan360 · Isolated demo workspace · Fictional records · No external messages')
  }}
 function render(){
@@ -68,17 +66,19 @@ function setVoice(state){
 function showScreen(screen){
  if(['staff','knowledge','roi'].includes(screen)&&!staffMode&&typeof window!=='undefined'&&window.location){window.location.assign('/staff');return}
  if(['knowledge','roi'].includes(screen)&&!staffAuthenticated)screen='staff'
- if(!['staff','knowledge','roi'].includes(screen))lock()
- if(screen!=='knowledge')lockKnowledge()
- $('knowledgePanel').hidden=screen!=='knowledge'
- $('roiPanel')&&($('roiPanel').hidden=screen!=='roi')
+ if($('admin')){
+  if(!['staff','knowledge','roi'].includes(screen))lock()
+  if(screen!=='knowledge')lockKnowledge()
+  $('knowledgePanel').hidden=screen!=='knowledge'
+  $('roiPanel')&&($('roiPanel').hidden=screen!=='roi')
+  $('admin').hidden=screen!=='staff'
+ }
  if(screen!=='reception')$('stop').click()
  $('portal').hidden=!['reception','booking'].includes(screen)
  if(staffMode&&$('portal').setAttribute)$('portal').setAttribute('data-staff-active',String(screen==='booking'))
- $('admin').hidden=screen!=='staff'
  $('reception').hidden=screen!=='reception'
  $('booking').hidden=screen!=='booking'
- for(const [id,target] of [['home','reception'],['bookingNav','booking'],['desk','staff'],['knowledgeNav','knowledge'],['roiNav','roi']])$(id).setAttribute('aria-pressed',String(screen===target))
+ for(const [id,target] of [['home','reception'],['bookingNav','booking'],['desk','staff'],['knowledgeNav','knowledge'],['roiNav','roi']])$(id)?.setAttribute('aria-pressed',String(screen===target))
 }
 function step(index){
  for(const [i,key] of ['familyStep','visitStep','consentStep'].entries()){
@@ -112,7 +112,7 @@ $('toConsent').onclick=task(()=>{
 let probeOnly=false,probeStart=0,replyStart=0,voiceMetrics={},busy=false,recognition,voiceVersion=0,chatVersion=0,muted=false,lastSpoken='',pendingAction=null,voiceFailures=0,micTimeout,lastFinalTranscript='',lastFinalAt=0
 const clock=()=>globalThis.performance?.now?.()??Date.now()
 function measureVoice(key,start){
- if(!start)return
+ if(!start||!$('voiceTiming'))return
  voiceMetrics[key]=Math.round(clock()-start)
  $('voiceTiming').textContent=Object.entries(voiceMetrics).map(([k,v])=>k+': '+v+' ms').join(' · ')
 }
@@ -133,6 +133,7 @@ function voiceLocaleFor(text,preferred){
  return 'hi-IN'
 }
 function voiceDiagnostics(){
+ if(!$('voiceLab'))return
  const R=window.SpeechRecognition||window.webkitSpeechRecognition
  const voices=speech()?.getVoices?.()||[]
  const hindi=voices.filter(v=>/^hi(-|$)/i.test(v.lang))
@@ -175,7 +176,7 @@ function speak(text){
   // Indian feminine voice names when present, otherwise best matching locale.
   u.voice=choices.find(v=>/female|swara|lekha|heera|aditi|veena/i.test(v.name))||choices.find(v=>/india|indian/i.test(v.name))||choices[0]||null
   u.onstart=()=>{if(version===voiceVersion&&!started){started=true;measureVoice('Speech start',queuedAt);measureVoice('Reply to speech',replyStart);replyStart=0}}
-  u.onend=()=>{if(version===voiceVersion&&index===chunks.length-1){setVoice('ready');if($('continuousConsent').checked&&!muted&&!busy){setTimeout(()=>{if($('continuousConsent').checked&&!busy)listen(false)},450)}}}
+  u.onend=()=>{if(version===voiceVersion&&index===chunks.length-1){setVoice('ready');if($('continuousConsent').checked&&!muted&&!busy){setTimeout(()=>{if(version===voiceVersion&&$('continuousConsent').checked&&!busy&&!$('geminiLiveDialog')?.open)listen(false)},450)}}}
   u.onerror=()=>{if(version===voiceVersion){setVoice('ready');$('notice').textContent='Speech playback failed; the written reply is still available.'}}
   engine.speak(u)
  })
@@ -215,12 +216,13 @@ $('repeat').onclick=()=>{if(lastSpoken&&!busy)speak(lastSpoken)}
 $('voiceConsent').onchange=()=>{if(!$('voiceConsent').checked){$('continuousConsent').checked=false;$('stop').click()}voiceDiagnostics()};
 $('continuousConsent').onchange=()=>{if($('continuousConsent').checked&&!$('voiceConsent').checked){$('continuousConsent').checked=false;$('notice').textContent='पहले माइक की अनुमति दें।';return}if(!$('continuousConsent').checked)$('stop').click();voiceDiagnostics()};
 $('resumeVoice').onclick=task(()=>listen(false));
-$('voiceDiagRefresh').onclick=voiceDiagnostics;
-if(typeof window!=='undefined'&&typeof window.addEventListener==='function'){window.addEventListener('online',()=>{$('voiceDiagNetwork').textContent='Online — retry speech if needed';$('notice').textContent='Network restored. You can retry voice or use text.'});
-window.addEventListener('offline',()=>{$('voiceDiagNetwork').textContent='Offline — speech recognition may fail';$('notice').textContent='Network unavailable. Typed demo questions remain available.'});
+if($('voiceDiagRefresh'))$('voiceDiagRefresh').onclick=voiceDiagnostics;
+if(typeof window!=='undefined'&&typeof window.addEventListener==='function'){window.addEventListener('online',()=>{if($('voiceDiagNetwork'))$('voiceDiagNetwork').textContent='Online — retry speech if needed';$('notice').textContent='Network restored. You can retry voice or use text.'});
+window.addEventListener('offline',()=>{if($('voiceDiagNetwork'))$('voiceDiagNetwork').textContent='Offline — speech recognition may fail';$('notice').textContent='Network unavailable. Typed demo questions remain available.'});
 if(speech()?.addEventListener)speech().addEventListener('voiceschanged',voiceDiagnostics);}
 
 function listen(probe=false){
+ if($('geminiLiveDialog')?.open)return
  const R=window.SpeechRecognition||window.webkitSpeechRecognition
  if(!R)throw Error('इस ब्राउज़र में माइक पहचान उपलब्ध नहीं है। कृपया टाइप करें।')
  if(!$('voiceConsent').checked)throw Error('माइक चालू करने से पहले आवाज़ की सहमति चुनें।')
@@ -241,7 +243,7 @@ function listen(probe=false){
   recognition=null;if(micTimeout)window.clearTimeout?.(micTimeout);r.stop();$('liveSpeech').textContent=''
   const now=clock(),normalized=text.toLocaleLowerCase('hi-IN').replace(/[\\s।,.!?]+/g,'')
   if(!text||parts.some(part=>typeof part?.confidence==='number'&&part.confidence>0&&part.confidence<.42)){retryVoice();$('notice').textContent='आवाज़ साफ़ नहीं मिली। कृपया धीरे बोलें, पास आएँ या सवाल टाइप करें।';return}
-  if(normalized&&normalized===lastFinalTranscript&&now-lastFinalAt<2200){$('voiceProbeStatus').textContent='Duplicate transcription ignored (same utterance within 2.2s).';setVoice('ready');return}
+  if(normalized&&normalized===lastFinalTranscript&&now-lastFinalAt<2200){if($('voiceProbeStatus'))$('voiceProbeStatus').textContent='Duplicate transcription ignored (same utterance within 2.2s).';setVoice('ready');return}
   lastFinalTranscript=normalized;lastFinalAt=now
   voiceFailures=0;measureVoice('Speech recognition',probeStart);if(probeOnly){$('voiceProbeStatus').textContent='Recognized: '+text+' (manual pronunciation/noise check needed)';setVoice('ready');probeOnly=false;return} task(()=>send(text,'voice'))()
  }
@@ -253,8 +255,8 @@ function listen(probe=false){
  try{r.start()}catch{recognition=null;retryVoice()}
 }
 $('mic').onclick=task(()=>listen(false))
-$('probeListen').onclick=task(()=>listen(true))
-$('probeSpeak').onclick=()=>{if(!busy){$('voiceProbeStatus').textContent='Playing sample if speech synthesis is available; assess clarity manually.';speak($('language').value==='en'?'Hello! I’m Aarohi. Class five fees and school transport.':$('language').value==='hinglish'?'Namaste! Main Aarohi hoon. Class five ki fees aur bus ki jaankari.':'नमस्ते! कक्षा पाँच की फीस और बस की जानकारी। मैं आरोही, स्कूल की ए आई रिसेप्शनिस्ट हूँ।')}}
+if($('probeListen'))$('probeListen').onclick=task(()=>listen(true))
+if($('probeSpeak'))$('probeSpeak').onclick=()=>{if(!busy){$('voiceProbeStatus').textContent='Playing sample if speech synthesis is available; assess clarity manually.';speak($('language').value==='en'?'Hello! I’m Aarohi. Class five fees and school transport.':$('language').value==='hinglish'?'Namaste! Main Aarohi hoon. Class five ki fees aur bus ki jaankari.':'नमस्ते! कक्षा पाँच की फीस और बस की जानकारी। मैं आरोही, स्कूल की ए आई रिसेप्शनिस्ट हूँ।')}}
 
 $('clear').onclick=()=>{chatVersion++;turns=[];conversationState={};lastSpoken='';voiceFailures=0;pendingAction=null;$('chatAction').hidden=true;$('memory').checked=false;$('ai').checked=false;$('syntheticAdult').checked=false;render();$('stop').click()}
 $('intent').onchange=()=>{$('times').hidden=$('intent').value!=='visit';$('complaintFields').hidden=$('intent').value!=='complaint'}
@@ -262,7 +264,7 @@ $('escalationType').onchange=()=>{const selected=$('escalationType').value;$('ca
 $('lead').onsubmit=task(async()=>{
  const data=Object.fromEntries(['parent','grade','language','session','intent','channel'].map(k=>[k,$(k).value]))
  if($('escalationType').value==='urgent-complaint'){data.intent='complaint';data.complaintCategory=$('complaintCategory').value}
- data.fail=$('fail').checked
+ data.fail=$('fail')?.checked??false
  if(data.intent==='complaint')data.complaintCategory=$('complaintCategory').value
  const slot=$('slot').value
  $('submit').disabled=true
@@ -306,17 +308,20 @@ function lock(){
  for(const k of ['records','metrics','activity','byGrade','byLanguage','empty','performanceMetrics','gapTopics'])$(k).replaceChildren()
 }
 $('home').onclick=()=>{showScreen('reception');task(times)()}
-$('bookingNav').onclick=$('staffBooking').onclick=()=>booking('visit')
+$('bookingNav').onclick=()=>booking('visit')
 $('bookFromReception').onclick=()=>booking('enquiry')
-$('backReception').onclick=$('staffHome').onclick=$('home').onclick
-$('desk').onclick=()=>{showScreen('staff');window.scrollTo({top:0});if(staffAuthenticated)task(refresh)()}
+$('backReception').onclick=$('home').onclick
+if($('desk'))$('desk').onclick=()=>{showScreen('staff');window.scrollTo({top:0});if(staffAuthenticated)task(refresh)()}
 $('chooseCounsellor').onclick=()=>booking('counsellor')
+if($('admin')){
+ $('staffBooking').onclick=$('bookingNav').onclick
 $('walkIn').onclick=()=>{$('reset').click();booking('enquiry')}
 $('overview').onclick=()=>window.scrollTo({top:0})
 $('pipelineNav').onclick=()=>$('lead-search').focus()
 $('analyticsNav').onclick=()=>$('analytics').scrollIntoView({block:'center'})
+}
 const brandLink=document.querySelector?.('.brand');if(brandLink)brandLink.onclick=e=>{e.preventDefault();$('home').click()}
-$('logout').onclick=lock
+if($('logout'))$('logout').onclick=lock
 async function refresh(){
  const version=deskVersion
  const d=await api('report',{})
@@ -412,10 +417,16 @@ function pipeline(){
  $('pipeline').hidden=!rows.children.length
  $('empty').textContent=rows.children.length?'':leads.length?'No matches. Try another filter.':'No enquiries yet. Start a walk-in enquiry above.'
 }
+if($('admin')){
 $('lead-search').oninput=$('filter').onchange=pipeline
-$('login').onsubmit=task(async()=>{access=$('token').value;$('token').value='';try{await refresh()}catch(err){lock();throw err}})
+$('login').onsubmit=task(async()=>{access=$('token').value;$('token').value='';try{await refresh()}catch(err){
+ lock()
+ if([401,403].includes(err.status)){$('notice').textContent=L('Access denied')+' (HTTP '+err.status+')';return}
+ throw err
+}})
 $('refresh').onclick=task(refresh)
 for(const op of ['simulate','retry'])$(op).onclick=task(async()=>{const d=await api(op,{});await refresh();$('notice').textContent=d.count+' processed'})
+}
 task(async()=>{await times();for(const [key,values] of Object.entries({parent:options.families,grade:options.grades,session:options.sessions}))fill(key,values);$('grade').value='Class 5';render()})()
 
 // Staff knowledge access is separate from the browser-scoped demo desk.
@@ -425,9 +436,11 @@ async function knowledgeApi(op,data={}){
  const result=await response.json();if(!response.ok)throw Error(result.error||'Knowledge request failed');return result
 }
 function lockKnowledge(){knowledgeAccess='';knowledgeRows=[];faqSelected=null;faqVersion=0;$('knowledgeToken').value='';$('knowledgeDesk').hidden=true;$('knowledgeLogin').hidden=false;$('knowledgeList').replaceChildren();$('faqHistory').replaceChildren();for(const k of ['faqId','faqSource','faqQhi','faqAhi','faqQhinglish','faqAhinglish','faqQen','faqAen'])$(k).value=''}
+if($('knowledgePanel')){
 $('knowledgeNav').onclick=()=>{showScreen('knowledge');window.scrollTo({top:0})}
 $('roiNav').onclick=()=>{showScreen('roi');window.scrollTo({top:0})}
 $('knowledgeLogout').onclick=lockKnowledge
+}
 async function knowledgeLoad(){
  const result=await knowledgeApi('list');knowledgeRows=result.entries;fill('faqTopic',[...new Set(knowledgeRows.map(r=>r.topic))]);knowledgeRender()
  $('knowledgeLogin').hidden=true;$('knowledgeDesk').hidden=false
@@ -447,6 +460,7 @@ async function selectFaq(row){
  $('faqHistory').replaceChildren()
  if(row){const d=await knowledgeApi('history',{id:row.id});$('faqHistory').textContent=d.history.map(h=>new Date(h.occurred_at).toLocaleString()+' · '+h.action+' · v'+h.version+' · '+h.snapshot.approval).join('\n')||'Built-in catalogue; no changes yet'}
 }
+if($('knowledgePanel')){
 $('knowledgeLogin').onsubmit=task(async()=>{knowledgeAccess=$('knowledgeToken').value;$('knowledgeToken').value='';try{await knowledgeLoad()}catch(e){lockKnowledge();throw e}})
 $('knowledgeSearch').oninput=$('knowledgeFilter').onchange=knowledgeRender
 $('knowledgeNew').onclick=task(()=>selectFaq(null))
@@ -457,6 +471,7 @@ $('knowledgeForm').onsubmit=task(()=>knowledgeSave('edit',{id:$('faqId').value,v
 $('faqApprove').onclick=task(()=>knowledgeSave('approve',{id:faqSelected,version:faqVersion,confirm:$('faqReview').checked}))
 $('faqDisable').onclick=task(()=>knowledgeSave('disable',{id:faqSelected,version:faqVersion}))
 
+}
 // Accessible compact navigation for Android/mobile layouts.
 const mobileToggle=document.getElementById('mobileNavToggle'),mainNav=document.getElementById('mainNav');if(mobileToggle&&mainNav&&typeof mobileToggle.addEventListener==='function'&&typeof mainNav.addEventListener==='function'){mobileToggle.addEventListener('click',()=>{const open=mainNav.classList.toggle('mobile-nav-open');mobileToggle.setAttribute('aria-expanded',String(open));mobileToggle.textContent=L(open?'✕ Close':'☰ Menu')});mainNav.addEventListener('click',e=>{if(e.target.closest('button')){mainNav.classList.remove('mobile-nav-open');mobileToggle.setAttribute('aria-expanded','false');mobileToggle.textContent=L('☰ Menu')}})}
 
@@ -510,12 +525,14 @@ function renderEscalations(){
  $('escalationEmpty').hidden=list.length>0
 }
 function timingLabel(e,el,response){el.textContent='Response time: '+response;return el.textContent}
+if($('escalationsNav')){
 $('escalationsNav').onclick=()=>{$('escalationsPanel').hidden=false;renderEscalations();$('escalationsPanel').scrollIntoView({block:'start'})}
 $('escalationsRefresh').onclick=task(async()=>{await refresh();renderEscalations()})
 $('escalationsRetry').onclick=task(async()=>{const result=await escalationApi('retry',{});await refresh();renderEscalations();$('notice').textContent='CRM retry finished · '+(result.count||0)+' records processed. External notifications remain disabled.'})
 
 
 
+}
 // Stitch reception: welcome actions open the existing workflows; microphone
 // permission and AI opt-in remain governed by the existing controls.
 if (document.getElementById('stitchWelcome') && document.getElementById('receptionWorkspace')) {
@@ -536,8 +553,9 @@ if (document.getElementById('stitchWelcome') && document.getElementById('recepti
  $('welcomeBack').onclick=()=>{$('stop').click();openWelcome();};
  const originalHome=$('home').onclick;
  const homeWithWelcome=()=>{originalHome();openWelcome();};
- $('home').onclick=$('backReception').onclick=$('staffHome').onclick=homeWithWelcome;
- if(staffMode){$('desk').hidden=false;showScreen('staff');$('home').onclick=$('staffHome').onclick=()=>window.location.assign('/');}else if(typeof window!=='undefined'&&window.location){$('desk').hidden=true;$('knowledgeNav').hidden=true;$('roiNav').hidden=true;}
+ $('home').onclick=$('backReception').onclick=homeWithWelcome;
+ if($('staffHome'))$('staffHome').onclick=homeWithWelcome;
+ if(staffMode){$('desk').hidden=false;showScreen('staff');$('home').onclick=$('staffHome').onclick=()=>window.location.assign('/');}
  if(typeof $('language').addEventListener==='function')$('language').addEventListener('change',()=>{sessionStorage.aarohiLanguage=$('language').value;if(!turns.length)render();setVoice(voiceState);});
  if(typeof window!=='undefined')window.aarohiApplyLocale?.();
 }

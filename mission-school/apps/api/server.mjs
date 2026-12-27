@@ -94,8 +94,15 @@ export function build(env=process.env,dependencies={}){
  if(['GET','HEAD'].includes(req.method)&&['/','/staff','/locale.js','/app.js','/style.css','/roi.js','/performance.js','/analytics-core.mjs','/live.js'].includes(url)){
  res.setHeader('Content-Type',({'/':'text/html','/staff':'text/html','/locale.js':'text/javascript','/app.js':'text/javascript','/roi.js':'text/javascript','/performance.js':'text/javascript','/analytics-core.mjs':'text/javascript','/live.js':'text/javascript','/style.css':'text/css'})[url]+'; charset=utf-8')
  if(req.method==='HEAD')return res.end()
- if(url==='/staff')return res.end(readFileSync(new URL('../web/index.html',import.meta.url),'utf8').replace('<body>','<body data-view="staff">'))
- return res.end(readFileSync(new URL('../web'+(url==='/'?'/index.html':url),import.meta.url)))
+ if(url==='/'||url==='/staff'){
+  const template=readFileSync(new URL('../web/index.html',import.meta.url),'utf8')
+  if(url==='/staff')return res.end(template.replace('<body>','<body data-view="staff">'))
+  // Keep management panels out of parent HTML. API authorization remains independent.
+  const parent=template.replace(/<!-- staff-only -->[\s\S]*?<!-- \/staff-only -->/g,'')
+  ensure(!parent.includes('staff-only -->'),'Invalid page template',500)
+  return res.end(parent)
+ }
+ return res.end(readFileSync(new URL('../web'+url,import.meta.url)))
  }
  const ip=req.socket.remoteAddress
  if(rates.size>500)for(const [key,value] of rates)if(value.until<=now)rates.delete(key)
