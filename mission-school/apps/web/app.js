@@ -40,6 +40,8 @@ async function times(){options=await api('options');$('ai').checked=!!options.ai
  for(const item of $('slot').options)item.textContent=localTime(item.value)
  fill('callbackSlot',options.slots);for(const item of $('callbackSlot').options)item.textContent=localTime(item.value)
  $('aiLabel').hidden=!options.aiReady
+ $('privateLiveSettings').hidden=options.liveAvailable!==true||!privateLive
+ if(options.liveAvailable!==true){endPrivateLive('unavailable');$('privateLiveConsent').checked=false;$('privateLiveHint').hidden=true}
  if(options.sandbox){
  $('token').hidden=true
  $('login').querySelector('button').textContent='View my demo workspace'
@@ -87,7 +89,7 @@ function render(){
  $('log').scrollTop=$('log').scrollHeight
  $('optout').disabled=$('erase').disabled=!id; $('updateChoice').hidden=!id; if(!id)$('updateLead').checked=false
 }
-$('ai').checked=false; $('syntheticAdult').checked=false; $('voiceConsent').checked=false
+$('ai').checked=false; $('syntheticAdult').checked=false; $('voiceConsent').checked=false; $('privateLiveConsent').checked=false
 let voiceState='ready',voiceTurnActive=false,micPermissionDenied=false
 function setVoice(state){
  voiceState=state
@@ -163,6 +165,103 @@ $('toConsent').onclick=task(()=>{
 })
 let probeOnly=false,probeStart=0,replyStart=0,voiceMetrics={},busy=false,recognition,voiceVersion=0,autoListenVersion=0,chatVersion=0,muted=false,lastSpoken='',pendingAction=null,voiceFailures=0,micTimeout,lastFinalTranscript='',lastFinalAt=0
 const clock=()=>globalThis.performance?.now?.()??Date.now()
+// Operator pairing is kept apart from the existing staff token and ordinary
+// text API. No permanent credential is ever asked for or stored by this UI.
+const LIVE_CONSENT_VERSION='2026-12-26-fictional-adult-google-live-v1'
+let livePairId='',livePairReady=false,livePairBusy=false,liveEpoch=0
+const liveParams=()=>({session_id:sid,language:$('language').value,allowAI:$('privateLiveConsent').checked===true,syntheticAdult:$('syntheticAdult').checked===true,voiceConsent:$('voiceConsent').checked===true,consentVersion:LIVE_CONSENT_VERSION})
+const liveAllowed=params=>options?.liveAvailable===true&&params.session_id===sid&&params.language===$('language').value&&$('privateLiveConsent').checked===true&&$('syntheticAdult').checked===true&&$('voiceConsent').checked===true&&!busy&&!muted&&!$('reception').hidden&&conversationState.contactBlocked!==true
+async function liveApi(op,body){
+ const r=await fetch('/api/live/'+op,{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',cache:'no-store',keepalive:op==='stop',body:JSON.stringify(body)})
+ if(!r.ok)throw Object.assign(Error('Live demo unavailable'),{status:r.status})
+ return r.json()
+}
+function liveMessage(reason){
+ const messages={
+  authorization:['ऑपरेटर की अनुमति नहीं मिली। अपना सवाल टाइप करें।','Operator approval unavailable. Type your question.'],
+  quota:['Live की free limit अभी उपलब्ध नहीं है। अपना सवाल टाइप करें।','Live free quota unavailable. Type your question.'],
+  permission:['माइक की अनुमति नहीं मिली। अपना सवाल टाइप करें।','Microphone permission unavailable. Type your question.'],
+  unsupported:['इस ब्राउज़र में Live माइक उपलब्ध नहीं है। अपना सवाल टाइप करें।','Live microphone unsupported. Type your question.'],
+  private:['निजी जानकारी का संकेत मिला। Live बातचीत बंद है। असली जानकारी साझा न करें।','Possible private information detected. Live ended; do not share real information.'],
+  'spoken-stop':['Live बातचीत रोक दी गई। कोई CRM या संपर्क सेटिंग नहीं बदली गई।','Live conversation stopped. No CRM or contact setting changed.'],
+  stopped:['Live बातचीत बंद है। फिर से माइक अपने आप नहीं खुलेगा।','Live conversation ended. Microphone will not restart automatically.'],
+  consent:['Live की सहमति वापस ली गई। माइक बंद है।','Live consent withdrawn. Microphone stopped.'],
+  text:['Live माइक बंद है। अब सवाल टाइप कर सकते हैं।','Live mic stopped; you can type now.'],
+  expiry:['Live डेमो का समय खत्म हुआ। अपना सवाल टाइप करें।','Live demo expired. Type your question.']
+ }
+ const fallback=['Live जुड़ नहीं पाया। माइक और आवाज़ बंद हैं; अपना सवाल टाइप करें।','Live unavailable. Mic and playback stopped; type your question.']
+ return (messages[reason]||fallback)[$('language').value==='en'?1:0]
+}
+function resetPair(){
+ livePairId='';livePairReady=false;livePairBusy=false
+ $('privateLivePairCode').hidden=true;$('privateLivePairCode').textContent=''
+ $('privateLivePair').disabled=false;$('privateLivePair').textContent='ऑपरेटर कोड बनाएं'
+}
+const privateLive=globalThis.AarohiLiveVoice?.create({
+ canContinue:liveAllowed,requestToken:params=>liveApi('token',params),
+ reportStop:session_id=>liveApi('stop',{session_id}).catch(()=>{}),
+ onState:state=>{voiceTurnActive=state!=='stopped';setVoice(state)},
+ onTranscript:(input,output)=>{$('privateLiveInput').textContent=input?'आप: '+input:'';$('privateLiveOutput').textContent=output?'आरोही (Live): '+output:''},
+ onEnd:reason=>{liveEpoch++;resetPair();$('privateLiveTranscript').hidden=true;$('privateLivePairStatus').textContent=liveMessage(reason);$('notice').textContent=liveMessage(reason);voiceTurnActive=false;setVoice('stopped')}
+})
+function endPrivateLive(reason='stopped'){
+ const active=privateLive?.active()===true,paired=!!livePairId||livePairReady||livePairBusy
+ if(!active&&!paired)return
+ const previous=sid;liveEpoch++
+ if(active)privateLive.stop(reason)
+ else{resetPair();void liveApi('stop',{session_id:previous}).catch(()=>{});$('privateLivePairStatus').textContent=liveMessage(reason)}
+ $('privateLiveTranscript').hidden=true;$('privateLiveInput').textContent='';$('privateLiveOutput').textContent=''
+}
+$('privateLiveConsent').onchange=()=>{
+ if(!$('privateLiveConsent').checked)endPrivateLive('consent')
+ else $('privateLivePairStatus').textContent='माइक और 18+ काल्पनिक डेमो की सहमति चुनें। फिर ऑपरेटर कोड बनाएं।'
+ $('privateLiveHint').hidden=!$('privateLiveConsent').checked
+}
+$('privateLivePair').onclick=task(async()=>{
+ if(!privateLive||!liveAllowed(liveParams())){
+  $('privateLivePairStatus').textContent='तीनों सहमतियां जरूरी हैं। माइक की सहमति ऊपर और 18+ की सहमति Privacy में दें।';return
+ }
+ if(livePairReady||livePairBusy||privateLive.active())return
+ const generation=++liveEpoch,params=liveParams()
+ livePairBusy=true;$('privateLivePair').disabled=true
+ try{
+  if(!livePairId){
+   const result=await liveApi('pair',params)
+   if(generation!==liveEpoch||!liveAllowed(params)){void liveApi('stop',{session_id:params.session_id}).catch(()=>{});return}
+   if(typeof result.pairCode!=='string'||!/^[A-F0-9]{16}$/.test(result.pairCode))throw Error('Pairing unavailable')
+   livePairId=result.pairCode;$('privateLivePairCode').textContent=livePairId;$('privateLivePairCode').hidden=false
+   $('privateLivePairStatus').textContent='यह कोड निजी ऑपरेटर को दें। 2 मिनट में अनुमति जांचें।'
+   $('privateLivePair').textContent='ऑपरेटर की अनुमति जांचें'
+  }else{
+   const result=await liveApi('pair-status',{session_id:params.session_id})
+   if(generation!==liveEpoch||!liveAllowed(params))return
+   if(result.status==='approved'){
+    livePairReady=true;livePairId='';$('privateLivePairCode').textContent='';$('privateLivePairCode').hidden=true
+    $('privateLivePairStatus').textContent='एक Live डेमो की अनुमति मिली। ऊपर आरोही से बात करें दबाएं।'
+    $('privateLivePair').textContent='ऑपरेटर की अनुमति मिली'
+   }else if(result.status==='pending')$('privateLivePairStatus').textContent='ऑपरेटर की अनुमति अभी बाकी है। माइक बंद है।'
+   else{resetPair();$('privateLivePairStatus').textContent='कोड खत्म या डेमो बंद है। अपना सवाल टाइप करें।'}
+  }
+ }catch(e){if(generation===liveEpoch){resetPair();$('privateLivePairStatus').textContent=liveMessage(e?.status===429?'quota':'authorization')}}
+ finally{if(generation===liveEpoch){livePairBusy=false;$('privateLivePair').disabled=livePairReady}}
+})
+function startPrivateLive(){
+ const params=liveParams()
+ if(privateLive?.active()){endPrivateLive('stopped');return}
+ if(!privateLive||!liveAllowed(params)){
+  $('notice').textContent='Live के लिए माइक, 18+ काल्पनिक डेमो और Google Live की सहमति जरूरी है।'
+  if(!$('voiceConsent').checked){showMicConsent(true);$('voiceConsent').focus?.()}
+  return
+ }
+ if(!livePairReady){$('parentSettings').open=true;$('privateLivePair').focus?.();$('notice').textContent='पहले Settings में ऑपरेटर की अनुमति लें। माइक बंद है।';return}
+ if(!privateLive.supported()){endPrivateLive('unsupported');$('notice').textContent=liveMessage('unsupported');return}
+ // Start from THIS click (AudioContext gesture). Never use legacy recognition
+ // simultaneously or relay this stream into ordinary chat/history.
+ autoListenVersion++;voiceVersion++;stopListening();speech()?.cancel()
+ pendingAction=null;$('chatAction').hidden=true;$('replyJump').hidden=true
+ $('privateLiveTranscript').hidden=false;$('privateLiveInput').textContent='';$('privateLiveOutput').textContent=''
+ voiceTurnActive=true;void privateLive.start(params)
+}
 function measureVoice(key,start){
  if(!start)return
  voiceMetrics[key]=Math.round(clock()-start)
@@ -238,6 +337,7 @@ function speak(text,resumeVersion=null){
 }
 async function send(text,mode='text',resumeVersion=null){
  if(!text.trim())return
+ if(mode==='text')endPrivateLive('text')
  if(mode==='text')autoListenVersion++ // A typed turn invalidates any queued continuous restart.
  if(busy)return
  if(mode==='text')voiceVersion++
@@ -281,21 +381,25 @@ async function send(text,mode='text',resumeVersion=null){
  }finally{busy=false;voiceTurnActive=false;if(voiceState!=='speaking'&&voiceState!=='stopped')setVoice('ready');else if(voiceState==='stopped')$('mic').disabled=false}
 }
 $('memory').onchange=render
-$('question').oninput=()=>{autoListenVersion++}
+$('question').oninput=()=>{endPrivateLive('text');autoListenVersion++}
 $('chat').onsubmit=task(()=>send($('question').value))
 $('replyJump').onclick=()=>{const heading=$('transcriptTitle');heading.focus?.({preventScroll:true});heading.scrollIntoView?.({block:'start',behavior:'instant'})}
 for(const group of ['chips','moreTopics'])for(const button of $(group).children)button.onclick=task(()=>send(button.dataset.question||button.textContent))
 $('chatAction').onclick=()=>{if(pendingAction)booking(pendingAction)}
-$('stop').onclick=()=>{voiceVersion++;voiceTurnActive=false;stopListening();speech()?.cancel();setVoice(busy?'stopped':'ready')}
+$('stop').onclick=()=>{endPrivateLive('stopped');voiceVersion++;voiceTurnActive=false;stopListening();speech()?.cancel();setVoice(busy?'stopped':'ready')}
 $('mute').onclick=()=>{muted=!muted;$('mute').setAttribute('aria-pressed',String(muted));$('mute').textContent=muted?'आवाज़ चालू करें':'आवाज़ बंद करें';if(muted)$('stop').click()}
-$('repeat').onclick=()=>{if(lastSpoken&&!busy)speak(lastSpoken)}
-$('voiceConsent').onchange=()=>{if(!$('voiceConsent').checked){$('continuousConsent').checked=false;$('stop').click()}else $('notice').textContent='माइक की अनुमति मिल गई। बात शुरू करने के लिए फिर से बटन दबाएं।';refreshMicConsent();voiceDiagnostics()};
+$('repeat').onclick=()=>{endPrivateLive('stopped');if(lastSpoken&&!busy)speak(lastSpoken)}
+$('voiceConsent').onchange=()=>{if(!$('voiceConsent').checked){endPrivateLive('consent');$('privateLiveConsent').checked=false;$('privateLiveHint').hidden=true;$('continuousConsent').checked=false;$('stop').click()}else $('notice').textContent='माइक की अनुमति मिल गई। बात शुरू करने के लिए फिर से बटन दबाएं।';refreshMicConsent();voiceDiagnostics()};
 $('continuousConsent').onchange=()=>{if($('continuousConsent').checked&&!$('voiceConsent').checked){$('continuousConsent').checked=false;$('notice').textContent='पहले माइक की अनुमति दें।';return}if(!$('continuousConsent').checked)$('stop').click();voiceDiagnostics()};
-$('resumeVoice').onclick=task(()=>listen(false));
+$('resumeVoice').onclick=task(()=>{if($('privateLiveConsent').checked){$('notice').textContent='Live के लिए ऊपर मुख्य माइक का इस्तेमाल करें।';return}listen(false)});
+$('syntheticAdult').onchange=()=>{if(!$('syntheticAdult').checked){endPrivateLive('consent');$('privateLiveConsent').checked=false;$('privateLiveHint').hidden=true}};
+$('language').onchange=()=>endPrivateLive('consent');
 $('voiceDiagRefresh').onclick=voiceDiagnostics;
 if(typeof window!=='undefined'&&typeof window.addEventListener==='function'){window.addEventListener('online',()=>{$('voiceDiagNetwork').textContent='Online — retry speech if needed';$('notice').textContent='Network restored. You can retry voice or use text.'});
-window.addEventListener('offline',()=>{$('voiceDiagNetwork').textContent='Offline — speech recognition may fail';$('notice').textContent='Network unavailable. Typed demo questions remain available.'});
-if(speech()?.addEventListener)speech().addEventListener('voiceschanged',voiceDiagnostics);}
+window.addEventListener('offline',()=>{endPrivateLive('network');$('voiceDiagNetwork').textContent='Offline — speech recognition may fail';$('notice').textContent='Network unavailable. Typed demo questions remain available.'});
+if(speech()?.addEventListener)speech().addEventListener('voiceschanged',voiceDiagnostics);
+window.addEventListener('pagehide',()=>endPrivateLive('stopped'));
+document.addEventListener?.('visibilitychange',()=>{if(document.hidden)endPrivateLive('stopped')});}
 
 function listen(probe=false){
  const R=window.SpeechRecognition||window.webkitSpeechRecognition
@@ -330,11 +434,11 @@ function listen(probe=false){
  r.onspeechend=()=>{if(recognition===r)r.stop()}
  try{r.start()}catch{recognition=null;retryVoice()}
 }
-$('mic').onclick=task(()=>{if(recognition||voiceState==='speaking'||(voiceState==='thinking'&&voiceTurnActive)){ $('stop').click();setVoice('stopped');return }listen(false)})
-$('probeListen').onclick=task(()=>listen(true))
-$('probeSpeak').onclick=()=>{if(!busy){$('voiceProbeStatus').textContent='Playing sample if speech synthesis is available; assess clarity manually.';speak($('language').value==='en'?'Hello! I’m Aarohi. Class five fees and school transport.':$('language').value==='hinglish'?'Namaste! Main Aarohi hoon. Class five ki fees aur bus ki jaankari.':'नमस्ते! कक्षा पाँच की फीस और बस की जानकारी। मैं आरोही, स्कूल की ए आई रिसेप्शनिस्ट हूँ।',null)}}
+$('mic').onclick=task(()=>{if(privateLive?.active()){endPrivateLive('stopped');return}if($('privateLiveConsent').checked){startPrivateLive();return}if(recognition||voiceState==='speaking'||(voiceState==='thinking'&&voiceTurnActive)){ $('stop').click();setVoice('stopped');return }listen(false)})
+$('probeListen').onclick=task(()=>{endPrivateLive('stopped');listen(true)})
+$('probeSpeak').onclick=()=>{endPrivateLive('stopped');if(!busy){$('voiceProbeStatus').textContent='Playing sample if speech synthesis is available; assess clarity manually.';speak($('language').value==='en'?'Hello! I’m Aarohi. Class five fees and school transport.':$('language').value==='hinglish'?'Namaste! Main Aarohi hoon. Class five ki fees aur bus ki jaankari.':'नमस्ते! कक्षा पाँच की फीस और बस की जानकारी। मैं आरोही, स्कूल की ए आई रिसेप्शनिस्ट हूँ।',null)}}
 
-$('clear').onclick=()=>{chatVersion++;turns=[];conversationState={};lastSpoken='';voiceFailures=0;pendingAction=null;$('chatAction').hidden=true;$('replyJump').hidden=true;$('memory').checked=false;$('ai').checked=false;$('syntheticAdult').checked=false;render();$('stop').click()}
+$('clear').onclick=()=>{endPrivateLive('stopped');$('privateLiveConsent').checked=false;$('privateLiveHint').hidden=true;chatVersion++;turns=[];conversationState={};lastSpoken='';voiceFailures=0;pendingAction=null;$('chatAction').hidden=true;$('replyJump').hidden=true;$('memory').checked=false;$('ai').checked=false;$('syntheticAdult').checked=false;render();$('stop').click()}
 $('intent').onchange=()=>{$('times').hidden=$('intent').value!=='visit';$('complaintFields').hidden=$('intent').value!=='complaint'}
 $('escalationType').onchange=()=>{const selected=$('escalationType').value;$('callbackFields').hidden=selected!=='callback';$('escalationConsentWrap').hidden=!selected;$('escalationConsent').checked=false}
 $('lead').onsubmit=task(async()=>{
@@ -367,7 +471,7 @@ $('lead').onsubmit=task(async()=>{
  }finally{$('submit').disabled=false}
 })
 $('optout').onclick=task(async()=>{await api('optout',{id});$('receipt').textContent='Contact stopped. No further reminders.'})
-$('reset').onclick=()=>{delete sessionStorage.lead;id=null;sid=sessionStorage.sid=uuid();$('lead').reset();$('ai').checked=false;$('syntheticAdult').checked=false;$('voiceConsent').checked=false;$('continuousConsent').checked=false;micPermissionDenied=false;showMicConsent(false);$('grade').value='Class 5';$('receipt').textContent='';$('clear').click();$('intent').onchange();step(0);task(times)()}
+$('reset').onclick=()=>{endPrivateLive('stopped');delete sessionStorage.lead;id=null;sid=sessionStorage.sid=uuid();$('lead').reset();$('ai').checked=false;$('syntheticAdult').checked=false;$('voiceConsent').checked=false;$('continuousConsent').checked=false;micPermissionDenied=false;showMicConsent(false);$('grade').value='Class 5';$('receipt').textContent='';$('clear').click();$('intent').onchange();step(0);task(times)()}
 $('erase').onclick=task(async()=>{const result=await api('erase',{id});$('reset').click();$('notice').textContent=result.pendingDeletes?'Erased locally. Remote deletion pending in this workspace.':'Enquiry erased.'})
 let reportData,deskVersion=0
 function lock(){

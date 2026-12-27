@@ -1,6 +1,6 @@
 // Stage 2 only: operator-gated synthetic Live authentication. No calls, CRM,
 // bookings, parent credentials, microphone, or session UI are implemented here.
-import {createHash,timingSafeEqual} from 'node:crypto'
+import {createHash,timingSafeEqual,randomBytes} from 'node:crypto'
 import {faqEntries} from '../../packages/school-knowledge/knowledge.mjs'
 import {normalizeGuardian} from '../../packages/school-knowledge/guardian-intent.mjs'
 
@@ -61,7 +61,7 @@ export function buildTokenRequest(language,rows,now=Date.now()){
 // detector: the Stage 3 client still has to close the actual socket.
 export function liveStopRequested(text){
  const q=normalizeGuardian(text)
- return /^(?:please )?(?:stop|stop (?:talking|speaking|listening)(?: now)?|do not (?:talk|speak|listen)(?: anymore)?|be quiet|shut up|(?:theek hai |thik hai |okay )?bas(?: ab (?:chup raho|band karo))?|ab (?:chup raho|band karo)|(?:अब )?(?:बस|बस करो|बंद करो|चुप रहो|रुको|रुकिए)|ठीक है बस(?: अब चुप रहो)?)(?: please| अभी| अब)?$/u.test(q)
+ return /^(?:please )?(?:stop(?: now)?|stop (?:talking|speaking|listening)(?: now)?|do not (?:talk|speak|listen)(?: anymore)?|be quiet|shut up|(?:theek hai |thik hai |okay )?bas(?: ab (?:chup raho|band karo))?|(?:ab )?(?:chup raho|band karo|ruk jao|bas karo)|(?:अब )?(?:बस|बस करो|बंद करो|चुप रहो|रुको|रुकिए)|ठीक है बस(?: अब चुप रहो)?)(?: please| अभी| अब)?$/u.test(q)
 }
 function enabled(env,hasStore){
  const key=env.GEMINI_LIVE_API_KEY,secret=env.GEMINI_LIVE_OPERATOR_TOKEN
@@ -86,43 +86,89 @@ function operator(env,req){
  return typeof token==='string'&&token.length>=32&&timingSafeEqual(hash(req.headers.authorization||''),hash('Bearer '+token))
 }
 export function liveGateway(env,{knowledge,hasStore,fetcher=fetch,clock=Date.now}){
- const minted=[], stopped=new Map()
+ const minted=[], stopped=new Map(),pairCodes=new Map(),pairBySession=new Map(),grants=new Map(),browserActive=new Map()
  let busyUntil=0,inFlight=false,stopOverflowUntil=0
  // Only a hash combining demo workspace and session is stored in memory. No
  // provider response, audio, transcript or operator credential is retained.
  const sessionKey=(scope,sid)=>hash(scope+':'+sid).toString('hex')
- const prune=now=>{while(minted.length&&minted[0]<=now-86400000)minted.shift();for(const [id,until] of stopped)if(until<=now)stopped.delete(id)}
+ const browserEnabled=()=>enabled(env,hasStore)&&env.GEMINI_LIVE_BROWSER_ENABLED==='true'
+ function removePair(id){const digest=pairBySession.get(id);if(digest)pairCodes.delete(digest);pairBySession.delete(id)}
+ const prune=now=>{
+  while(minted.length&&minted[0]<=now-86400000)minted.shift()
+  for(const [id,until] of stopped)if(until<=now)stopped.delete(id)
+  for(const [,row] of pairCodes)if(row.until<=now)removePair(row.id)
+  for(const [id,row] of grants)if(row.until<=now)grants.delete(id)
+  for(const [id,until] of browserActive)if(until<=now)browserActive.delete(id)
+ }
+ const closed=(id,now)=>stopOverflowUntil>now||stopped.has(id)
+ function validateConsent(b){
+  if(Object.keys(b).some(k=>!allowedMintKeys.has(k))||!LANGS.has(b.language))throw err('Invalid Live demo request',400)
+  if(b.allowAI!==true||b.syntheticAdult!==true||b.voiceConsent!==true||b.consentVersion!==LIVE_CONSENT_VERSION)throw err('Explicit fictional-adult Google Live voice consent required',403)
+ }
+ function validateSessionOnly(b){if(Object.keys(b).length!==1||!Object.hasOwn(b,'session_id'))throw err('Invalid Live request',400)}
  function close(scope,sid){
   if(!enabled(env,hasStore)||!scope||!sid)return
   const now=clock();prune(now);const id=sessionKey(scope,sid)
+  removePair(id);grants.delete(id);browserActive.delete(id)
   if(!stopped.has(id)&&stopped.size>=1000){stopOverflowUntil=now+86400000;return}
   stopped.set(id,now+86400000)
  }
- function authorize(req,scope){
+ function authorizeBase(req,scope){
   if(!enabled(env,hasStore))throw err('Live demo is unavailable; use text chat',503)
-  if(!scope||!exactOrigin(env,req)||!operator(env,req))throw err('Live demo authorization required',403)
+  if(!scope||!exactOrigin(env,req))throw err('Live demo authorization required',403)
  }
+ function authorizeOperator(req,scope){authorizeBase(req,scope);if(!operator(env,req))throw err('Live demo authorization required',403)}
+ function authorizeBrowser(req,scope){authorizeBase(req,scope);if(!browserEnabled())throw err('Live browser demo is unavailable; use text chat',503)}
  return {
+  browserAvailable:browserEnabled,
+  // Pair code is a short-lived *identifier*, not an authorization credential.
+  // Only a separate operator possessing the server-side bearer can approve it.
+  pair(req,scope,b){
+   authorizeBrowser(req,scope);validateConsent(b)
+   const now=clock(),id=sessionKey(scope,b.session_id);prune(now)
+   if(closed(id,now))throw err('This Live demo session is closed',409)
+   if(grants.has(id)||browserActive.has(id))throw err('Live session already authorized',409)
+   if(pairCodes.size>=100&&!pairBySession.has(id))throw err('Live capacity reached; use text chat',429)
+   removePair(id)
+   const code=randomBytes(8).toString('hex').toUpperCase(),digest=hash(code).toString('hex')
+   pairCodes.set(digest,{id,until:now+120000,language:b.language});pairBySession.set(id,digest)
+   return {pairCode:code,expireTime:new Date(now+120000).toISOString()}
+  },
+  approvePair(req,scope,b){
+   authorizeOperator(req,scope);if(!browserEnabled())throw err('Live browser demo is unavailable; use text chat',503)
+   if(Object.keys(b).length!==2||typeof b.pairCode!=='string'||!/^[A-F0-9]{16}$/.test(b.pairCode))throw err('Invalid pairing request',400)
+   const now=clock();prune(now);const pending=pairCodes.get(hash(b.pairCode).toString('hex'))
+   if(!pending||closed(pending.id,now))throw err('Pairing expired or closed',409)
+   if(grants.size>=100)throw err('Live capacity reached; use text chat',429)
+   removePair(pending.id);grants.set(pending.id,{until:now+180000,language:pending.language})
+   return {approved:true,expireTime:new Date(now+180000).toISOString()}
+  },
+  pairStatus(req,scope,b){
+   authorizeBrowser(req,scope);validateSessionOnly(b)
+   const now=clock(),id=sessionKey(scope,b.session_id);prune(now)
+   return {status:closed(id,now)?'closed':grants.has(id)?'approved':browserActive.has(id)?'used':pairBySession.has(id)?'pending':'unpaired'}
+  },
   observe(scope,sid,turn,latestUserText){if(liveStopRequested(latestUserText)||turn?.state?.contactBlocked===true||turn?.kind==='stop'||turn?.safetyProtected&&['privacy','stop','social'].includes(turn.kind))close(scope,sid)},
   close,
   async stop(req,scope,b){
-   authorize(req,scope)
-   if(Object.keys(b).length!==1||!Object.hasOwn(b,'session_id'))throw err('Invalid Live stop request',400)
+   authorizeBase(req,scope);validateSessionOnly(b)
+   const now=clock(),id=sessionKey(scope,b.session_id);prune(now)
+   if(!operator(env,req)&&!(browserEnabled()&&(pairBySession.has(id)||grants.has(id)||browserActive.has(id)||stopped.has(id))))throw err('Live demo authorization required',403)
    close(scope,b.session_id)
    // Google provides no server-side revocation of an open client WebSocket
    // here; the client's next stage MUST stop capture/playback and close it.
    return {closedLocally:true,mustCloseSocket:true,providerRevoked:false}
   },
   async mint(req,scope,b){
-   authorize(req,scope)
-   if(Object.keys(b).some(k=>!allowedMintKeys.has(k))||!LANGS.has(b.language))throw err('Invalid Live demo request',400)
-   if(b.allowAI!==true||b.syntheticAdult!==true||b.voiceConsent!==true||b.consentVersion!==LIVE_CONSENT_VERSION)throw err('Explicit fictional-adult Google Live voice consent required',403)
-   const now=clock();prune(now)
-   if(stopOverflowUntil>clock()||stopped.has(sessionKey(scope,b.session_id)))throw err('This Live demo session is closed',409)
+   authorizeBase(req,scope);validateConsent(b)
+   const now=clock(),id=sessionKey(scope,b.session_id),direct=operator(env,req);prune(now)
+   if(closed(id,now))throw err('This Live demo session is closed',409)
+   if(!direct&&!(browserEnabled()&&grants.get(id)?.language===b.language))throw err('Live demo authorization required',403)
    // Conservative single in-flight/one outstanding token, 20 attempts per
    // rolling 24h. Failed/uncertain attempts count; never automatically retry.
    // Process-local budget is not a durable quota across restarts/instances.
    if(inFlight||busyUntil>now||minted.length>=20)throw err('Live demo capacity reached; use text chat',429)
+   if(!direct){grants.delete(id);browserActive.set(id,now+180000)}
    inFlight=true;busyUntil=now+180000;minted.push(now)
    try{
     let listed

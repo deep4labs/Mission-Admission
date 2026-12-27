@@ -395,3 +395,14 @@ main:has(#reception:not([hidden])){background:linear-gradient(155deg,#faf8f5,#fb
 #reception .session-controls{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:5px 14px 8px;border-top:1px solid var(--parent-line);margin-top:8px;background:#faf8f5}
 #reception .session-controls .remember{margin:0;flex:1 1 170px;min-height:44px;font-size:13px}
 #reception .session-controls #clear{margin:0;min-height:44px;font-size:13px;color:#475569}
+
+/* Stage 3 remains feature-gated; keep the primary single microphone prominent. */
+.staff-disclosure{display:inline-block;margin:6px 0 10px;padding:6px 10px;border:1px solid #c7e2dc;border-radius:8px;background:#f1faf8;color:#145b53;font-size:.78rem;line-height:1.45;text-align:center;max-width:100%;overflow-wrap:anywhere}
+.live-hint{font-size:.85rem;color:#145b53;margin:6px 0;line-height:1.4}
+.live-settings,.live-transcript{min-width:0;overflow-wrap:anywhere}
+.live-settings button{min-height:44px;margin-top:8px;width:auto;max-width:100%}
+.live-pair-code{font:600 .95rem ui-monospace,monospace;letter-spacing:.08em;background:#eef8f6;border:1px solid #c7e2dc;padding:10px;border-radius:8px;user-select:all}
+.live-transcript{background:#f1faf8;border:1px solid #c7e2dc;border-radius:12px;padding:12px;margin:8px 0 12px}
+.live-transcript h3{font-size:.95rem;color:#145b53;margin:0 0 8px}
+.live-transcript p{white-space:pre-wrap;margin:4px 0;line-height:1.5}
+@media(max-width:480px){.staff-disclosure{font-size:.74rem;margin:5px 0 8px;padding:5px 8px}.live-settings button{width:100%}}

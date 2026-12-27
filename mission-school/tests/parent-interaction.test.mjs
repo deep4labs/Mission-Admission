@@ -4,15 +4,21 @@ import {readFileSync} from 'node:fs'
 import vm from 'node:vm'
 import {receptionTurn} from '../packages/school-knowledge/reception.mjs'
 const html=readFileSync('apps/web/index.html','utf8'),source=readFileSync('apps/web/app.js','utf8')
-async function parent({rejectText=null,storage={},chatState=()=>({}),chatReply=null}={}){
+async function parent({rejectText=null,storage={},chatState=()=>({}),chatReply=null,liveEnabled=false,liveFailure=null}={}){
  const timers=[],requests=[],speech=[],focus=[],scroll=[]
  let starts=0,activeRecognition,aborts=0,stops=0,cancels=0,active=0
  const dom=new Map([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],{checked:false,value:'',hidden:true,children:[],options:[],textContent:'',attrs:{},classList:{toggle(){}},replaceChildren(...args){this.children=args;this.options=args},append(...args){this.children.push(...args)},setAttribute(k,v){this.attrs[k]=v},scrollIntoView(){scroll.push(m[1])},focus(){focus.push(m[1])},reset(){},click(){return this.onclick?.({preventDefault(){}})},querySelector(){return {textContent:''}}}]))
  dom.get('reception').hidden=false;dom.get('language').value='hi';dom.get('intent').value='enquiry'
- const options={aiReady:false,sandbox:true,slots:[],families:['Mira Demo'],grades:['Class 5'],sessions:['2027–28'],stages:[]}
+ const options={aiReady:false,sandbox:true,...(liveEnabled?{liveAvailable:true}:{}),slots:[],families:['Mira Demo'],grades:['Class 5'],sessions:['2027–28'],stages:[]}
  const recognition=class{constructor(){activeRecognition=this;this.active=false}start(){assert.equal(active,0,'no duplicate active recognition');starts++;active++;this.active=true;this.onstart?.()}finish(){if(this.active){this.active=false;active--}this.onend?.()}abort(){aborts++;this.finish()}stop(){stops++;this.finish()}deny(){if(this.active){this.active=false;active--}this.onerror({error:'not-allowed'})}}
  const synth={speak(u){speech.push(u)},cancel(){cancels++},getVoices(){return [{lang:'hi-IN',name:'Swara'}]}}
- const ctx={console,crypto:{randomUUID:()=>String(Math.random())},localStorage:{removeItem(){}},sessionStorage:storage,navigator:{userAgent:'mock',onLine:true},window:{scrollTo(){},speechSynthesis:synth,SpeechRecognition:recognition},SpeechSynthesisUtterance:class{constructor(text){this.text=text}},setTimeout:(fn,ms)=>timers.push({fn,ms}),document:{getElementById:id=>dom.get(id),querySelector:()=>({}),querySelectorAll:()=>[],createElement:()=>({children:[],append(...args){this.children.push(...args)}})},Option:function(t,v){this.textContent=t;this.value=v},fetch:async(url,opt)=>{const body=opt?.body&&JSON.parse(opt.body);requests.push({url,body});if(url.endsWith('/chat')&&body.history.at(-1).text===rejectText)return{ok:false,status:400,json:async()=>({error:'rejected sensitive input: '+rejectText})};return{ok:true,json:async()=>url.endsWith('/options')?options:url.endsWith('/chat')?(chatReply?chatReply(body):{reply:'ठीक है',engine:'demo',state:chatState(body),...(body.history.at(-1).text==='School visit'?{action:'visit'}:body.history.at(-1).text==='Fees?'?{knowledge:[{approval:'pending-approval'}]}:body.history.at(-1).text==='counsellor'?{action:'counsellor',handoff:true}:{knowledge:[{approval:'demo-approved'}]})}):{}}}}
+ const ctx={console,crypto:{randomUUID:()=>String(Math.random())},localStorage:{removeItem(){}},sessionStorage:storage,navigator:{userAgent:'mock',onLine:true},window:{scrollTo(){},speechSynthesis:synth,SpeechRecognition:recognition},SpeechSynthesisUtterance:class{constructor(text){this.text=text}},setTimeout:(fn,ms)=>timers.push({fn,ms}),document:{getElementById:id=>dom.get(id),querySelector:()=>({}),querySelectorAll:()=>[],createElement:()=>({children:[],append(...args){this.children.push(...args)}})},Option:function(t,v){this.textContent=t;this.value=v},fetch:async(url,opt)=>{const body=opt?.body&&JSON.parse(opt.body);requests.push({url,body,headers:opt?.headers});if(url.includes('/api/live/'))return {ok:true,json:async()=>url.endsWith('/pair')?{pairCode:'ABCDEF0123456789'}:url.endsWith('/pair-status')?{status:'approved'}:{closedLocally:true}};if(url.endsWith('/chat')&&body.history.at(-1).text===rejectText)return{ok:false,status:400,json:async()=>({error:'rejected sensitive input: '+rejectText})};return{ok:true,json:async()=>url.endsWith('/options')?options:url.endsWith('/chat')?(chatReply?chatReply(body):{reply:'ठीक है',engine:'demo',state:chatState(body),...(body.history.at(-1).text==='School visit'?{action:'visit'}:body.history.at(-1).text==='Fees?'?{knowledge:[{approval:'pending-approval'}]}:body.history.at(-1).text==='counsellor'?{action:'counsellor',handoff:true}:{knowledge:[{approval:'demo-approved'}]})}):{}}}}
+ const liveStarts=[],liveStops=[];let currentLive=false
+ if(liveEnabled)ctx.AarohiLiveVoice={create:config=>({
+  supported:()=>true,active:()=>currentLive,
+  start:p=>{assert.ok(config.canContinue(p));liveStarts.push(p);if(liveFailure){config.onEnd(liveFailure);return false}currentLive=true;config.onState('listening');return true},
+  stop:reason=>{if(currentLive){currentLive=false;liveStops.push(reason);config.onState('stopped');config.onEnd(reason);void config.reportStop(liveStarts.at(-1).session_id)}}
+ })}
  vm.createContext(ctx);vm.runInContext(source,ctx);await new Promise(r=>setImmediate(r))
  const type=async text=>{dom.get('question').value=text;dom.get('question').oninput();await dom.get('chat').onsubmit({preventDefault(){}})}
  const consent=()=>{dom.get('voiceConsent').checked=true;dom.get('voiceConsent').onchange();dom.get('continuousConsent').checked=true;dom.get('continuousConsent').onchange()}
@@ -22,7 +28,7 @@ async function parent({rejectText=null,storage={},chatState=()=>({}),chatReply=n
  const diagnostic=()=>{const before=speech.length;dom.get('probeSpeak').click();return speech.slice(before)}
  const finish=chunks=>{for(const u of chunks)u.onend?.()}
  const drain=()=>{while(timers.length)timers.shift().fn()}
- return {dom,timers,requests,speech,focus,scroll,type,consent,say,voiceReply,queue,diagnostic,finish,drain,starts:()=>starts,recognition:()=>activeRecognition,active:()=>active,aborts:()=>aborts,stops:()=>stops,cancels:()=>cancels}
+ return {dom,timers,requests,speech,focus,scroll,type,consent,say,voiceReply,queue,diagnostic,finish,drain,liveStarts,liveStops,liveActive:()=>currentLive,starts:()=>starts,recognition:()=>activeRecognition,active:()=>active,aborts:()=>aborts,stops:()=>stops,cancels:()=>cancels}
 }
 test('continuous restart is invalidated by typed input and text submission, but a deliberate continuous voice cycle still works',async()=>{
  const f=await parent()
@@ -217,4 +223,47 @@ test('post-opt-out handoff disclosure badge is informational and never opens a f
  await f.type('प्रिंसिपल या ऑफिस से बात करनी हो तो?');const bubble=el('log').children.at(-1)
  assert.match(bubble.textContent,/लाइव कॉल या वास्तविक ट्रांसफर.*उपलब्ध नहीं/);assert.equal(bubble.children[0]?.textContent,'स्टाफ से बात करने की जानकारी · लाइव ट्रांसफर नहीं');assert.equal(el('chatAction').hidden,true)
  el('chatAction').click();assert.ok(f.requests.every(x=>!['/api/intake','/api/handoff','/api/book','/api/request-escalation'].includes(x.url)))
+})
+
+async function pairLive(f){
+ const el=id=>f.dom.get(id)
+ el('voiceConsent').checked=true;el('voiceConsent').onchange()
+ el('syntheticAdult').checked=true;el('syntheticAdult').onchange()
+ el('privateLiveConsent').checked=true;el('privateLiveConsent').onchange()
+ await el('privateLivePair').click()
+ assert.equal(el('privateLivePairCode').textContent,'ABCDEF0123456789')
+ assert.equal(f.liveStarts.length,0)
+ await el('privateLivePair').click()
+ assert.equal(el('privateLivePairCode').textContent,'')
+ assert.equal(f.liveStarts.length,0)
+}
+test('Stage 3 hidden by default; when available, pair and explicit mic click are distinct and no operator secret is sent',async()=>{
+ const off=await parent();assert.equal(off.dom.get('privateLiveSettings').hidden,true)
+ const f=await parent({liveEnabled:true}),el=id=>f.dom.get(id)
+ assert.equal(el('privateLiveSettings').hidden,false);assert.equal(el('privateLiveConsent').checked,false)
+ await el('privateLivePair').click();assert.ok(f.requests.every(r=>!r.url.endsWith('/live/pair')))
+ await pairLive(f);assert.equal(f.starts(),0)
+ await el('mic').click();assert.equal(f.liveStarts.length,1);assert.equal(f.starts(),0);assert.equal(f.liveActive(),true)
+ assert.equal(el('micLabel').textContent,'बात खत्म करें');assert.equal(el('privateLiveTranscript').hidden,false)
+ assert.ok(f.requests.filter(r=>r.url.includes('/api/live/')).every(r=>!r.headers.Authorization&&!r.headers['x-goog-api-key']&&!('request_id' in r.body)))
+ await el('mic').click();assert.equal(f.liveActive(),false);assert.deepEqual(f.liveStops,['stopped']);assert.equal(el('privateLiveTranscript').hidden,true);assert.equal(f.starts(),0)
+})
+test('typed input immediately stops Live and the ordinary text fallback never reopens either mic',async()=>{
+ const f=await parent({liveEnabled:true}),el=id=>f.dom.get(id)
+ await pairLive(f);await el('mic').click();assert.equal(f.liveActive(),true)
+ await f.type('Fees?');assert.equal(f.liveActive(),false);assert.deepEqual(f.liveStops,['text']);assert.equal(f.liveStarts.length,1);assert.equal(f.starts(),0)
+ assert.equal(f.requests.filter(r=>r.url.endsWith('/chat')).length,1)
+})
+test('revoking microphone, adult or Live consent and changing language stop the active operator session',async()=>{
+ for(const key of ['voiceConsent','syntheticAdult','privateLiveConsent','language']){
+  const f=await parent({liveEnabled:true}),el=id=>f.dom.get(id);await pairLive(f);await el('mic').click()
+  if(key==='language')el(key).value='en';else el(key).checked=false
+  el(key).onchange();assert.equal(f.liveActive(),false,key);assert.equal(f.liveStops.length,1,key);assert.equal(f.liveStarts.length,1,key);assert.equal(f.starts(),0)
+ }
+})
+test('Live quota failure shows explicit text fallback; no old speech or new Live connection is started',async()=>{
+ const f=await parent({liveEnabled:true,liveFailure:'quota'}),el=id=>f.dom.get(id)
+ await pairLive(f);await el('mic').click();assert.match(el('notice').textContent,/free limit/)
+ assert.equal(f.liveStarts.length,1);assert.equal(f.starts(),0);assert.equal(f.liveActive(),false)
+ await f.type('Fees?');assert.equal(f.requests.filter(r=>r.url.endsWith('/chat')).length,1);assert.equal(f.liveStarts.length,1);assert.equal(f.starts(),0)
 })
