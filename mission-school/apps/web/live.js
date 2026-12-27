@@ -17,6 +17,9 @@ if(dialog&&typeof dialog.showModal==='function'){
    if(context.state!=='running')void context.resume().catch(()=>{})
   }catch{} // Native WebRTC playback still works without Web Audio.
  }
+ function closeAudioContext(){
+  if(context){void context.close().catch(()=>{});context=null}
+ }
  function resumeOutput(){
   clearTimeout(drainTimer);drainTimer=null;audio.muted=false
  }
@@ -50,7 +53,7 @@ if(dialog&&typeof dialog.showModal==='function'){
  function release(message='Conversation ended. Microphone is off.'){
   attempt++;connecting=false;active=false;clearInterval(timer);timer=null;clearTimeout(connectTimer);connectTimer=null
   clearInterval(meterTimer);meterTimer=null
-  if(context){void context.close().catch(()=>{});context=null}
+  closeAudioContext()
   retry.hidden=true;el('liveTimer').textContent=''
   const old=peer,oldChannel=channel;peer=null;channel=null
   stream?.getTracks().forEach(track=>track.stop());stream=null
@@ -116,7 +119,7 @@ if(dialog&&typeof dialog.showModal==='function'){
   })
  }
  async function connect(){
-  if(!ready||!consent.checked||!code.value.trim()||connecting||active)return
+  if(document.hidden||!ready||!consent.checked||!code.value.trim()||connecting||active)return
   if(!navigator.mediaDevices?.getUserMedia||!window.RTCPeerConnection){status('Live voice is unavailable on this browser. Use text chat.');return}
   const version=++attempt,access=code.value.trim()
   unlockAudio();retry.hidden=true
@@ -176,5 +179,10 @@ if(dialog&&typeof dialog.showModal==='function'){
  el('liveFallback').onclick=()=>{release();dialog.close();textChat?.click()}
  dialog.addEventListener('cancel',()=>release());dialog.addEventListener('close',()=>release())
  window.addEventListener('pagehide',()=>release())
- document.addEventListener('visibilitychange',()=>{if(document.hidden&&(connecting||active||context))release('Session ended while the page was hidden. Microphone is off.')})
+ document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden)return
+  // The tap unlocks audio before there is a call. Keep the unopened form intact.
+  if(!connecting&&!active){closeAudioContext();return}
+  release('Session ended while the page was hidden. Microphone is off.')
+ })
 }

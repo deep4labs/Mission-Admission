@@ -1,6 +1,7 @@
 // Parent-facing UI translations. The school's name and language names are stable.
 (() => {
  const entries = [
+ ['Session ended while the page was hidden. Microphone is off.','दूसरा टैब खोलने पर कॉल बंद हो गई। माइक बंद है।','Tab badalne par call band ho gayi. Mic band hai.'],
  ['Access denied','प्रवेश की अनुमति नहीं है','Access nahi mila'],
  ['Try again','फिर कोशिश करें','Dobara try karein'],
  ['Fictional demo by अGyan360','अGyan360 का काल्पनिक डेमो','अGyan360 ka fictional demo'],

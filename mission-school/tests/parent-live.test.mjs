@@ -99,3 +99,32 @@ test('simulated Live taps, permission denial, retry, interruption, next turn and
  get('liveMute').click();assert.equal(track.enabled,false)
  get('liveStop').click();assert.equal(stopped,true);assert.equal(get('liveCode').value,'')
 })
+
+test('switching tabs retains the unopened pilot form and never starts a microphone',async()=>{
+ const els=dom(read('index.html')),get=id=>els[id]
+ let closeCount=0,mic=0,visibility
+ const document={getElementById:get,hidden:false,addEventListener(k,fn){if(k==='visibilitychange')visibility=fn}}
+ const window={addEventListener(){},AudioContext:class{
+  async resume(){this.state='running'}
+  async close(){closeCount++}
+ },RTCPeerConnection:class{}}
+ const ctx={document,window,clearInterval,clearTimeout,
+  navigator:{mediaDevices:{async getUserMedia(){mic++;throw Error()}}},
+  fetch:async()=>({ok:true,json:async()=>({ready:true})})}
+ vm.runInNewContext(read('live.js'),ctx)
+ get('welcomeTalk').click();await settle()
+ const original=get('geminiLiveState').textContent
+ assert.match(original,/Ready/)
+ const input=get('liveCode'),consent=get('liveConsent'),start=get('liveStart')
+ input.value='fictional';input.oninput()
+ document.hidden=true;visibility()
+ assert.equal(input.value,'fictional');assert.equal(consent.checked,false);assert.equal(start.disabled,true)
+ assert.equal(closeCount,1)
+ document.hidden=false;visibility()
+ assert.equal(get('geminiLiveState').textContent,original)
+ consent.checked=true;consent.onchange()
+ document.hidden=true;visibility();start.click();await settle()
+ assert.equal(mic,0)
+ get('liveClose').click()
+ assert.equal(input.value,'');assert.equal(consent.checked,false)
+})
