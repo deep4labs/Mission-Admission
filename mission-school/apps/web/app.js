@@ -502,3 +502,31 @@ function timingLabel(e,el,response){el.textContent='Response time: '+response;re
 $('escalationsNav').onclick=()=>{$('escalationsPanel').hidden=false;renderEscalations();$('escalationsPanel').scrollIntoView({block:'start'})}
 $('escalationsRefresh').onclick=task(async()=>{await refresh();renderEscalations()})
 $('escalationsRetry').onclick=task(async()=>{const result=await escalationApi('retry',{});await refresh();renderEscalations();$('notice').textContent='CRM retry finished · '+(result.count||0)+' records processed. External notifications remain disabled.'})
+
+
+
+// Stitch reception: welcome actions open the existing workflows; microphone
+// permission and AI opt-in remain governed by the existing controls.
+if (document.getElementById('stitchWelcome') && document.getElementById('receptionWorkspace')) {
+ const welcome=$('stitchWelcome'), workspace=$('receptionWorkspace'), language=$('welcomeLanguage');
+ language.value=$('language').value;
+ language.onchange=()=>{$('language').value=language.value;};
+ if(typeof $('language').addEventListener==='function')$('language').addEventListener('change',()=>{language.value=$('language').value;});
+ function openWelcome(){welcome.hidden=false;workspace.hidden=true;window.scrollTo({top:0});}
+ function openConversation(voice){
+  welcome.hidden=true;workspace.hidden=false;
+  if(voice){
+   $('voiceConsent').scrollIntoView({block:'center'});$('voiceConsent').focus();
+  }else{
+   $('question').scrollIntoView({block:'center'});$('question').focus();
+  }
+ }
+ $('welcomeTalk').onclick=()=>openConversation(true);
+ $('welcomeChat').onclick=()=>openConversation(false);
+ $('welcomeEnquiry').onclick=()=>booking('enquiry');
+ $('welcomeVisit').onclick=()=>booking('visit');
+ $('welcomeBack').onclick=()=>{$('stop').click();openWelcome();};
+ const originalHome=$('home').onclick;
+ const homeWithWelcome=()=>{originalHome();openWelcome();};
+ $('home').onclick=$('backReception').onclick=$('staffHome').onclick=homeWithWelcome;
+}
