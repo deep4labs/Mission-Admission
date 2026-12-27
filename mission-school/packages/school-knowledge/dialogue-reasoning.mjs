@@ -18,7 +18,7 @@ const rx={
  correction:/\b(no i meant|i mean|actually|correction|not that|wrong|rather|sorry i meant|instead)\b|मेरा मतलब|मतलब|नहीं मेरा|गलत समझे|असल में|दरअसल|सुधार/u,
  objection:/\b(don't want|do not want|not going to|won't apply|no form|no booking|why should i|why do you need|stop asking|don't ask)\b|फॉर्म नहीं|बुकिंग नहीं|क्यों बताऊँ|क्यों चाहिए|नहीं भरना|नहीं करना/u,
  hesitation:/\b(maybe|perhaps|i'm not sure|not sure|hmm|uh|umm|let me think|confused|hesitate)\b|शायद|पता नहीं|सोचने दो|हम्म|अभी तय नहीं/u,
- handoff:/\b(human|real person|staff|counsellor|counselor|manager|principal|call someone|talk to someone)\b|इंसान से|व्यक्ति से|स्टाफ|काउंसलर|प्रिंसिपल|किसी से बात/u,
+ handoff:/\b(human|real person|actual person|staff|counsellor|counselor|manager|principal|call someone|talk to someone)\b|इंसान से|व्यक्ति से|स्टाफ|काउंसलर|प्रिंसिपल|किसी से बात/u,
  social:/\b(?:what can you do|tell me a joke|weather|cricket score)\b|क्या कर सकती/u
 }
 const languageKey=l=>l==='en'?'en':l==='hinglish'?'hinglish':'hi'

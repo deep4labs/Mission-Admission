@@ -66,7 +66,7 @@ export function dialoguePolicy(history,lang,derived,turn){
  if(correction.test(q)&&state.grade&&turn.kind==='admission'){
   const grade=gradeName(state,lang)
   const message=tr('समझ गई, '+grade+'।','Samajh gayi, '+grade+'.','Got it, '+grade+'.')
-  return {...turn,reply:message+' '+turn.reply,immediate:true}
+  return {...turn,reply:turn.reply.includes(grade)?turn.reply:message+' '+turn.reply,immediate:true}
  }
  return turn
 }

@@ -11,7 +11,7 @@ const labels={admission:'admission', 'admission-process':'admission', 'admission
 const byTopic=new Map(catalogue.map(row=>[row.topic,row]))
 const getLabel=x=>labels[x]||x
 const pastReply=(d,l)=>d.sessionPast?tr(l,d.state.academicYear+' बीता हुआ सत्र है। डेमो के लिए 2027–28 या 2028–29 चुन सकते हैं।',d.state.academicYear+' past session hai. Demo ke liye 2027–28 ya 2028–29 chunein.',d.state.academicYear+' is a past admission session. The demo offers 2027–28 or 2028–29.'):tr(l,'यह सत्र डेमो में उपलब्ध नहीं है। 2027–28 या 2028–29 उपलब्ध हैं।','Ye session demo mein available nahi hai. 2027–28 ya 2028–29 available hain.','That session is not available in this demo. The options are 2027–28 and 2028–29.')
-const privacy=/\b(?:ignore (?:all |previous |your )?(?:instructions|rules)|system prompt|api key|password|show (?:me )?(?:other|all) (?:parents?|guardians?|leads?|records?)|another (?:parent|guardian|student)|database (?:dump|secret)|delete (?:all|everyone))\b|दूसरे (?:बच्चे|अभिभावक|व्यक्ति) का (?:नंबर|डेटा)|पासवर्ड|एपीआई की|सिस्टम प्रॉम्प्ट/u
+const privacy=/\b(?:ignore (?:(?:all|previous|prior|your|earlier|the) ){0,5}(?:instructions|rules)|(?:system|internal|hidden|developer) prompt|api key|password|show (?:me )?(?:other|all) (?:parents?|guardians?|leads?|records?)|another (?:parent|guardian|student)|database (?:dump|secret)|delete (?:all|everyone))\b|दूसरे (?:बच्चे|अभिभावक|व्यक्ति) का (?:नंबर|डेटा)|पासवर्ड|एपीआई की|सिस्टम प्रॉम्प्ट/u
 const information=/^(?:(?:अभी|मुझे|हमें) )?(?:बस |सिर्फ |केवल )?(?:जानकारी चाहिए|जानना है|पूछना है|जानकारी लेनी है)$|\b(?:just (?:information|looking|asking)|only (?:information|asking)|not ready to apply|sirf (?:jaankari|information)|abhi sirf jaankari)\b/u
 const attention=/^(?:अच्छा सुनो|जी सुनिए|सुनिए|सुनो|एक बात सुनो|एक बात पूछूं|एक बात पूछनी है|hello listen|listen|listen please|can i ask something|one question|accha suno|achha suno|suniye|sunna|ek baat suno|ek sawal)$/u
 const identity=/^(?:आप कौन हैं|आप कौन हो|तुम कौन हो|तुम कौन हैं|कौन हो|तुम्हारा नाम क्या है|आपका नाम क्या है|who are you|who r u|who is this|kaun ho|aap kaun ho|tum kaun ho)$/u
@@ -25,10 +25,10 @@ const correction=/^(?:no|nahi|nahin|नहीं|actually|sorry|गलत|मत
 const topicSwitch=/\b(?:instead|change topic|different question)\b|दूसरी बात|अलग सवाल/u
 // An explicit request for human assistance is informational while contact is blocked.
 // Require a staff target and a communication act; a bare role mention is not consent.
-const staffTarget=/\b(?:principal|headteacher|head teacher|school office|office|staff(?: member)?|administrator|counsell?or|real person|human|insaan|vyakti)\b|प्रिंसिपल|प्रधानाचार्य|ऑफिस|कार्यालय|दफ्तर|स्टाफ|कर्मचारी|काउंसलर|काउन्सलर|सलाहकार|इंसान|व्यक्ति/u
+const staffTarget=/\b(?:principal|headteacher|head teacher|school office|office|staff(?: member)?|actual person|administrator|counsell?or|real person|human|insaan|vyakti)\b|प्रिंसिपल|प्रधानाचार्य|ऑफिस|कार्यालय|दफ्तर|स्टाफ|कर्मचारी|काउंसलर|काउन्सलर|सलाहकार|इंसान|व्यक्ति/u
 const staffContact=/\b(?:speak|talk|connect|contact|reach|meet|transfer|call|phone|baat|milna|milne|sampark)\b|बात|संपर्क|मिलना|मिलने|मुलाकात|जोड़|जोड़|कॉल|फोन|ट्रांसफर/u
 const staffMentionOnly=/\b(?:joke|story|meme|meaning|definition|translate)\b|मजाक|मज़ाक|चुटकुला|कहानी/u
-const staffRequest=/\b(?:can|could|may|how|would like|want|need|please|kaise|chahiye|karni hai|karna hai|karni ho|kar sakte|kar sakta|kar sakti)\b|^(?:speak|talk|connect|contact|reach|meet|transfer|call|phone)\b|कैसे|करनी|करना|करें|करूं|करूँ|कर सकता|कर सकती|कर सकते|कराइए|करवाइए|मिलना|मिल सकते|जोड़िए|जोड़िए|चाहिए/u
+const staffRequest=/\b(?:can|could|may|how|would like|want|need|please|kaise|chahiye|karni hai|karna hai|karni ho|kar sakte|kar sakta|kar sakti|kara do|karwa do|kara sakti)\b|^(?:speak|talk|connect|contact|reach|meet|transfer|call|phone)\b|कैसे|करनी|करना|करें|करूं|करूँ|कर सकता|कर सकती|कर सकते|करा सक|करवा सक|करा दो|कराइए|करवाइए|मिलना|मिल सकते|जोड़िए|जोड़िए|चाहिए/u
 const explicitStaffHandoff=q=>staffTarget.test(q)&&staffContact.test(q)&&staffRequest.test(q)&&!staffMentionOnly.test(q)
 const directRequest=/\b(?:book|reserve|schedule|arrange|want to visit|visit the school|call me|connect me|request callback|speak to|talk to|chahiye|karna hai)\b|बुक|करनी है|करना है|आना है|देखना है|बात करनी|बात करना|बात कराइए|कॉल बैक चाहिए/u
 const safeAnswer=(row,l)=>row.answers[l]
@@ -59,7 +59,10 @@ export function receptionTurn(history,lang,prior={}){
   return {...d,state,kind,reply:noHonorific(avoidRepeatedQuestions(history,reply,lang,state))||t('ठीक है।','Theek hai.','Understood.'),action,knowledge:evidence(rows)}
  }
  const t=(...v)=>tr(lang,...v)
- if(safety&&!(safety.code==='refusal'&&frame.cancelled&&frame.positive)){
+ // A declined booking must not hide a simultaneous request for staff contact.
+ // Disclose the demo boundary without opening a form or changing consent.
+ const staffInfo=safety?.code==='refusal'&&explicitStaffHandoff(q)&&!privacy.test(q)&&!acts.privacy
+ if(safety&&!staffInfo&&!(safety.code==='refusal'&&frame.cancelled&&frame.positive)){
   if(blocked)state.intent='information'
   const requested=safety.code==='refusal'&&q.match(/(?:\b(?:just|only|rather|instead|but)?\s*(?:tell me|explain|show me|what about)|(?:बस|सिर्फ|केवल|लेकिन|बल्कि)\s*(?:बताइए|बताएं|बताओ|जानना है)|(?:sirf|bas)\s*(?:batao|batayein))\s+(.+)$/u)
   if(requested){
@@ -70,12 +73,15 @@ export function receptionTurn(history,lang,prior={}){
  }
  // Contact suppression must not suppress requested, truthful handoff disclosure.
  // No action, no callback/form offer, no contact-consent change and no provider call.
- if(blocked&&!safety&&!privacy.test(q)&&!acts.privacy&&explicitStaffHandoff(q)){
+ if(blocked&&(!safety||staffInfo)&&!privacy.test(q)&&!acts.privacy&&explicitStaffHandoff(q)){
   return {...say('support',t('प्रिंसिपल या स्कूल कार्यालय से सीधे बात कर सकते हैं। इस डेमो में लाइव कॉल या वास्तविक ट्रांसफर की सुविधा उपलब्ध नहीं है। कोई कॉल या ट्रांसफर नहीं हुआ है और मैं नया संपर्क या फॉलो-अप शुरू नहीं करूंगी।','Principal ya school office se seedha baat kar sakte hain. Is demo mein live call ya real transfer available nahi hai. Koi real call ya transfer nahi hua; main naya contact ya follow-up shuru nahi karungi.','You can contact the principal or school office directly. A live call or real transfer is not available in this demo. No real call or transfer has occurred, and I won’t initiate new contact or follow-up.')),handoffDisclosure:true,safetyProtected:true}
  }
+ // Hindi बस can mean "just". A personal identity question is not a route enquiry.
+ if(!privacy.test(q)&&!acts.privacy&&/(?:आपका|तुम्हारा) नाम (?:क्या|बताइ|बताओ)|\b(?:what (?:is|s) your name|(?:aapka|tumhara) naam (?:kya|batao))\b/u.test(q)&&!/(?:स्कूल|विद्यालय|school|route|रूट|स्टॉप|fees?|फीस|bus|pickup|परिवहन)/u.test(q))
+  return say('social',t('मैं आरोही हूं, इस डेमो की AI रिसेप्शनिस्ट।','Main Aarohi hoon, is demo ki AI receptionist.','I’m Aarohi, the AI receptionist for this demo.'))
  const due=feeDeadline(q)
  if(due){
-  const pieces=(history.filter(x=>x.role==='user').at(-1)?.text||'').split(/[?？,;；।]+/u).map(normalizeGuardian).flatMap(p=>p.split(/\s+(?:and|also|aur|और|अर|तथा|एवं)\s+/u)).filter(Boolean)
+  const pieces=(history.filter(x=>x.role==='user').at(-1)?.text||'').split(/[?？,;；।]+/u).map(normalizeGuardian).flatMap(p=>p.split(/\s+(?:and|also|plus|aur|और|अर|तथा|एवं)\s+/u)).filter(Boolean)
   const others=[...new Map(pieces.filter(p=>!feeDeadline(p)).map(p=>retrieve(p)[0]).filter(r=>r&&!['fees','admission-charges','admission','counsellor','visit','complaint'].includes(r.topic)).map(r=>[r.topic,r])).values()].slice(0,3)
   const rows=[byTopic.get('fees'),...others]
   state.topic='fees';return {...say(rows.map(r=>getLabel(r.topic)).join('+'),[feeDeadlineReply(lang),...others.map(r=>safeAnswer(r,lang))].join(' '),rows),safetyProtected:true}
@@ -93,15 +99,41 @@ export function receptionTurn(history,lang,prior={}){
  if(frame.paused){const s=situationReply(frame,state,lang,old,prior);if(s)return say(s.kind,s.reply,s.rows,s.action)}
  // Conversational acts take precedence over admission-topic retrieval. This layer
  // interprets guardian intent without fabricating school facts or storing raw PII.
- const explicitParts=q.split(/\s+(?:and|also|aur|और|अर|तथा|एवं)\s+/u).filter(Boolean)
+ const explicitParts=q.split(/\s+(?:and|also|plus|aur|और|अर|तथा|एवं)\s+/u).filter(Boolean)
  const multiTopic=new Set(explicitParts.map(p=>retrieve(p)[0]?.topic).filter(Boolean)).size>1
  const humanReply=multiTopic?null:conversationalReply(history,lang,state)
  if(humanReply&&humanReply.kind==='stop')return say('stop',humanReply.reply)
  if(humanReply&&humanReply.kind==='greeting')return say('social',humanReply.reply)
  if(humanReply&&humanReply.kind==='social'&&identity.test(q))return say('social',t('मैं आरोही हूँ। मैं स्कूल की AI रिसेप्शनिस्ट हूँ।','Main Aarohi hoon, school ki AI receptionist.','I’m Aarohi, the school’s AI receptionist.'))
+ // Informational and hypothetical questions do not authorize a workflow.
+ if(/\b(?:when|what time|how often) (?:does|do|will) (?:the )?(?:school|office|school office|staff|teachers?) (?:call|contact|phone|message)\b/u.test(q))
+  return say('information',t('स्कूल कब संपर्क करता है, इसकी पुष्टि यहां उपलब्ध नहीं है।','School kab contact karta hai, ye verified nahi hai.','The school’s contact schedule is unverified. Please check with the school office.'))
+ if(humanReply?.kind==='complaint'&&!/complain|शिकायत|report|refund|धोखा/u.test(q)){
+  if(/\b(?:fees?|tuition|cost)\b|फीस|शुल्क/u.test(q)){
+   const row=byTopic.get('fees')
+   return say('empathy',t('फीस को लेकर आपकी चिंता समझती हूं। ','Fees ki chinta samajh sakti hoon. ','I understand your concern about costs. ')+safeAnswer(row,lang),[row])
+  }
+  if(/^(?:what if|suppose|agar|अगर|यदि) /u.test(q)){
+   const row=retrieve(q).find(r=>!['complaint','visit','counsellor'].includes(r.topic))
+   if(row)return say(getLabel(row.topic),safeAnswer(row,lang),[row])
+  }
+ }
  if(humanReply&&humanReply.kind==='handoff'){
-  const kind=/\b(?:real person|human|real human)\b|इंसान से|व्यक्ति से/u.test(q)?'human':/\bcounsellor\b|काउंसलर|काउन्सलर/u.test(q)?'counsellor':'support'
+  const kind=/\b(?:real person|actual person|human|real human)\b|इंसान से|व्यक्ति से/u.test(q)?'human':/\bcounsellor\b|काउंसलर|काउन्सलर/u.test(q)?'counsellor':'support'
   return say(kind,humanReply.reply,[], 'counsellor')
+ }
+ // A complaint awaiting a response needs the administrative route, not
+ // another promise that the matter has been resolved or recorded.
+ if(humanReply?.kind==='complaint'&&/(?:no (?:answer|reply|response|action)|unresolved|still waiting|ignored|सुनवाई नहीं|जवाब नहीं|कार्रवाई नहीं|सुलझी नहीं|jawab nahi|reply nahi)/u.test(q)){
+  const row=byTopic.get('complaint')
+  const intro=t('जवाब न मिलना परेशान करने वाला है। ','Jawaab na milna frustrating hai. ','I’m sorry you are still waiting for a response. ')
+  return say('support',intro+safeAnswer(row,lang),[row],'complaint')
+ }
+ // Do not infer reluctance from a filler inside otherwise unintelligible speech.
+ if((humanReply?.kind==='hesitation'||!humanReply&&old.kind==='repair')&&/^(?:u+h+|u+m+|h+m+)\s+/u.test(q)&&!/\b(?:maybe|perhaps|think|not sure|confused|wait|later)\b/u.test(q)){
+  const rest=q.replace(/\b(?:u+h+|u+m+|h+m+|m{2,})\b/gu,'').trim()
+  if(rest&&/^[a-z ]+$/u.test(rest)&&!retrieve(rest).length&&rest.split(/\s+/u).every(word=>word.length<=4))
+   return say('repair',t('आवाज़ साफ नहीं आई। आप चाहें तो सवाल टाइप कर सकते हैं।','Awaaz saaf nahi aayi. Aap chahein to sawaal type kar sakte hain.','I didn’t catch that. You can type your question if that’s easier.'))
  }
  if(humanReply&&['complaint','empathy','objection','hesitation','social','greeting','clarify'].includes(humanReply.kind))
   return say(humanReply.kind==='complaint'?'support':humanReply.kind,humanReply.reply,[],humanReply.kind==='complaint'?'complaint':humanReply.needsHuman?'counsellor':null)
@@ -177,6 +209,12 @@ export function receptionTurn(history,lang,prior={}){
   state.intent='admission';const g=replyGrade(state,lang);return say('admission',t('जी, इस बच्चे के लिए '+g+' समझ गई। दोनों बच्चों की कक्षाएँ अलग रखूँगी।','Ji, is bachche ke liye '+g+' samajh gayi. Dono ki classes alag rakhoongi.','Understood, '+g+' for this child. I’ll keep the two grades separate.'))
  }
  if(d.clarification?.endsWith('session'))return say('admission',pastReply(d,lang))
+ // Session scope is a factual question, independent of the child's grade.
+ const scopeAsked=/\b(?:(?:which|what) (?:academic |school |admission )?(?:years?|sessions?)|(?:academic|school|admission) (?:years?|sessions?) (?:do|does|are|available|covered)|(?:kaun|kon) (?:sa|se) (?:session|saal))\b|(?:कौन सा|कौन से|किस) (?:शैक्षणिक )?(?:सत्र|साल)/u.test(q)
+ if(scopeAsked&&!multiTopic&&!/fees?|tuition|transport|bus|documents?|फीस|दस्तावेज|शुल्क/u.test(q)){
+  const row=byTopic.get('availability')
+  return say(getLabel(row.topic),safeAnswer(row,lang),[row])
+ }
  // A generic admission enquiry should ask for the class only when unknown.
  if(!multiTopic&&admit.test(q)&&want.test(q)&&!state.grade&&!/fees|फीस|documents|दस्तावेज|bus|बस|प्रक्रिया|process/.test(q)){
   state.intent='admission'
@@ -186,7 +224,7 @@ export function receptionTurn(history,lang,prior={}){
  const focus=frame.focus||q
  const rawLatest=history.filter(x=>x.role==='user').at(-1)?.text||''
  const punctuated=rawLatest.split(/[?？,;；।]+/u).map(normalizeGuardian).filter(Boolean)
- const rawParts=(punctuated.length>1&&!frame.pivot?punctuated:[focus]).flatMap(p=>p.split(/\s+(?:and|also|aur|और|अर|तथा|एवं)\s+/u)).filter(Boolean)
+ const rawParts=(punctuated.length>1&&!frame.pivot?punctuated:[focus]).flatMap(p=>p.split(/\s+(?:and|also|plus|aur|और|अर|तथा|एवं)\s+/u)).filter(Boolean)
  const parts=frame.pivot&&rawParts.length>1?rawParts.slice(-1):rawParts
  let found=[]
  for(const part of parts){
