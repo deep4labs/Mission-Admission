@@ -1,11 +1,11 @@
-import {receptionTurn} from './knowledge/reception.js?v=29'
+import {receptionTurn} from './knowledge/reception.js?v=30'
 const $=id=>document.getElementById(id)
 const strings={
   brand:['अGyan360 का काल्पनिक डेमो','A fictional demo by अGyan360','अGyan360 ka fictional demo'],
   kicker:['एडमिशन और रिसेप्शन','Admissions & reception','Admission aur reception'],
   welcome:['Sunrise Demo School में आपका स्वागत है','Welcome to Sunrise Demo School','Sunrise Demo School mein aapka swagat hai'],
   name:['आरोही','Aarohi','Aarohi'],
-  subtitle:['आपकी AI रिसेप्शनिस्ट','Your AI receptionist','Aapki AI receptionist'],
+  subtitle:['यहाँ लिखित जवाब स्कूल के FAQ से मिलते हैं।','Text answers here use school FAQs.','Yahan text replies school FAQs se aate hain.'],
   clear:['चैट साफ करें','Clear chat','Chat saaf karein'],
   greeting:['नमस्ते! मैं आरोही हूँ। एडमिशन, फीस या स्कूल की बस के बारे में क्या जानना चाहेंगे?','Hello! I’m Aarohi. What would you like to know about admissions, fees or transport?','Namaste! Main Aarohi hoon. Admission, fees ya school bus ke baare mein kya jaanna chahenge?'],
   admission:['एडमिशन','Admissions','Admission'],fees:['फीस','Fees','Fees'],documents:['दस्तावेज़','Documents','Documents'],bus:['बस','Bus','Bus'],
@@ -15,7 +15,9 @@ const strings={
   busQ:['क्या स्कूल बस की सुविधा है?','Is school transport available?','School bus ki suvidha hai?'],
   question:['अपना सवाल लिखें','Type your question','Apna sawaal likhein'],
   send:['भेजें','Send','Bhejein'],language:['भाषा चुनें','Choose language','Bhasha chunein'],log:['बातचीत','Conversation','Baatcheet'],
-  talk:['आरोही से बात करें','Talk to Aarohi','Aarohi se baat karein'],
+  gemini:['आरोही से बात करें · Gemini Live ↗','Talk to Aarohi · Gemini Live ↗','Aarohi se baat karein · Gemini Live ↗'],
+  access:['नई विंडो में पायलट कोड और सहमति चाहिए। चैट वहाँ नहीं जाएगी।','Opens separately. Pilot code and consent required. Chat stays here.','Nayi window mein pilot code aur consent chahiye. Chat yahin rahegi.'],
+  talk:['फोन से FAQ पूछें','Ask FAQs by device voice','Device voice se FAQ poochhein'],
   close:['आवाज़ बंद करें','Close voice controls','Voice band karein'],
   consent:['मैं डिवाइस की आवाज़ सेवा के लिए माइक की अनुमति देता/देती हूँ। ब्राउज़र ऑडियो बाहर भेज सकता है। सिर्फ काल्पनिक सवाल पूछें।','I agree to use my microphone for device voice. The browser may send audio to its speech service. Use fictional questions only.','Main device voice ke liye mic ki permission deta/deti hoon. Browser audio apni speech service ko bhej sakta hai. Sirf fictional sawaal poochhein.'],
   start:['बोलें','Speak','Bolein'],repeat:['जवाब सुनें','Hear reply','Jawab sunein'],stop:['रोकें','Stop','Rokein'],
@@ -130,6 +132,7 @@ function translate(){
   $('messages').setAttribute('aria-label',tr('log'))
   render()
 }
+$('gemini').onclick=()=>voice(false)
 $('form').onsubmit=e=>{e.preventDefault();answer($('question').value)}
 for(const button of document.querySelectorAll('[data-topic]'))button.onclick=()=>answer(tr(button.dataset.topic+'Q'))
 $('language').onchange=translate

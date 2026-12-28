@@ -1,5 +1,6 @@
+import {schoolQuestion} from './school-questions.js?v=30'
 import {communicativeActs} from './language-signals.js'
-import {deriveConversationState} from './conversation-state.js'
+import {deriveConversationState,gradeWords} from './conversation-state.js?v=30'
 import {guardianTurn,normalizeGuardian} from './guardian-intent.js?v=29'
 import {dialoguePolicy,avoidRepeatedQuestions} from './dialogue-policy.js?v=29'
 import {catalogue,retrieve} from './knowledge.js'
@@ -56,6 +57,10 @@ export function receptionTurn(history,lang,prior={}){
  // interprets guardian intent without fabricating school facts or storing raw PII.
  const humanReply=conversationalReply(history,lang,state)
  if(humanReply&&humanReply.kind==='stop')return say('stop',humanReply.reply)
+ if(!frame.cancelled&&!frame.urgent&&!acts.pause&&!acts.handoff&&!acts.complaint&&!acts.callback){
+  const direct=schoolQuestion(history.at(-1)?.text||"",q,state,t,gradeWords)
+  if(direct)return say('information',direct)
+ }
  if(humanReply&&humanReply.kind==='greeting'){
   const first=!history.some(x=>x.role==='model')
   return say('social',first?t('नमस्ते! मैं आरोही हूँ, स्कूल की AI रिसेप्शनिस्ट। बताइए, मैं आपकी क्या मदद कर सकती हूँ?','Namaste! Main Aarohi hoon, school ki AI receptionist. Batayiye, kaise madad karun?','Hello! I’m Aarohi, the school’s AI receptionist. How can I help you?'):humanReply.reply)

@@ -7,8 +7,8 @@
   <meta name="robots" content="noindex,nofollow">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Aarohi · Sunrise Demo School</title>
-  <link rel="stylesheet" href="./reception.css?v=28">
-  <script type="module" src="./reception.js?v=29"></script>
+  <link rel="stylesheet" href="./reception.css?v=30">
+  <script type="module" src="./reception.js?v=30"></script>
 </head>
 <body>
 <header>
@@ -26,7 +26,7 @@
     <section class="agent" aria-labelledby="name">
       <div class="intro">
         <div class="photo"></div>
-        <div><h2 id="name" data-t="name">आरोही</h2><p class="gold" data-t="subtitle">आपकी AI रिसेप्शनिस्ट</p></div>
+        <div><h2 id="name" data-t="name">आरोही</h2><p class="gold" data-t="subtitle">यहाँ लिखित जवाब स्कूल के FAQ से मिलते हैं।</p></div>
         <button type="button" class="clear" id="clear" data-t="clear">चैट साफ करें</button>
       </div>
       <div id="messages" role="log" aria-live="polite" tabindex="0" aria-label="बातचीत"></div>
@@ -40,10 +40,12 @@
         <input id="question" aria-label="अपना सवाल लिखें" placeholder="अपना सवाल लिखें…" maxlength="800" required>
         <button id="send" type="submit" data-t="send">भेजें</button>
       </form>
-      <button id="talk" class="primary" type="button" aria-expanded="false" aria-controls="voice">
+      <a id="gemini" class="primary" href="https://agyan360-mission-school-staging.onrender.com/?source=github#aarohi-live" target="_blank" rel="noopener noreferrer">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/></svg>
-        <span data-t="talk">आरोही से बात करें</span>
-      </button>
+        <span data-t="gemini">आरोही से बात करें · Gemini Live ↗</span>
+      </a>
+      <small data-t="access">नई विंडो में पायलट कोड और सहमति चाहिए। चैट वहाँ नहीं जाएगी।</small>
+      <button id="talk" type="button" aria-expanded="false" aria-controls="voice"><span data-t="talk">फोन से FAQ पूछें</span></button>
       <section id="voice" hidden>
         <label><input id="consent" type="checkbox" autocomplete="off"><span data-t="consent">मैं डिवाइस की आवाज़ सेवा के लिए माइक की अनुमति देता/देती हूँ। ब्राउज़र ऑडियो बाहर भेज सकता है। सिर्फ काल्पनिक सवाल पूछें।</span></label>
         <div class="voice-actions">
