@@ -1,3 +1,4 @@
+import {academicYear as yearMatch} from './school-questions.mjs'
 import {grades,sessions} from './demo.mjs'
 
 const digitMap=Object.fromEntries('०१२३४५६७८९'.split('').map((c,i)=>[c,String(i)]))
@@ -6,13 +7,13 @@ const patterns=[
  [/\b(?:class|grade)\s*(\d{1,2})\b|कक्षा\s*(\d{1,2})|क्लास\s*(\d{1,2})/i, m=>Number(m[1]||m[2]||m[3])],
  [/\b(?:class|grade)\s*(one|two|three|four|five|six|seven|eight)\b/i,m=>({one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8})[m[1].toLowerCase()]]
 ]
-const yearMatch=s=>[...s.matchAll(/\b(20\d{2})\s*(?:[-–/]\s*(\d{2,4}))?\b/g)].at(-1)||null
+
 const visit=/\b(?:school\s*)?(?:visit|visitt|visti|tour|campus|come\s+to\s+school)\b|स्कूल\s*विजिट|स्कूल\s*आना|विद्यालय\s*देखना|मुलाकात|विज़िट/i
 const fees=/\b(?:fee|fees|feez|feees|fess|tuition|cost|charges|how\s+much)\b|फीस|फ़ीस|शुल्क|कितनी\s*(?:फीस|रकम)|और\s*कितनी/i
 const admission=/\b(?:admission|admit|enroll|enrol|apply|dakhila|daakhila)\b|दाखिला|दाख़िला|प्रवेश|एडमिशन/i
 const document=/\b(?:document|docs|certificate|papers)\b|दस्तावेज|कागज़/i
 const gradeAliases={v:5,iv:4,iii:3,ii:2,i:1,vi:6,vii:7,viii:8}
-const gradeWords=[
+export const gradeWords=[
  ['first','one','pehli','pahli','pehla','pahila','पहली','पहला','प्रथम','फर्स्ट','एक','1st'],
  ['second','two','dusri','doosri','दूसरी','दूसरा','सेकंड','दो','2nd'],
  ['third','three','teesri','tisri','तीसरी','तीसरा','थर्ड','तीन','3rd'],

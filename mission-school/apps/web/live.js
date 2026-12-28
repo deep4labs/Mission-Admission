@@ -170,6 +170,10 @@ if(dialog&&typeof dialog.showModal==='function'){
  }
  retry.onclick=()=>{unlockAudio();code.focus();void availability()}
  talk.onclick=openLive;el('mobileLive').onclick=openLive
+ // A Pages link only opens the setup screen. Starting audio still needs a tap.
+ if(window.location?.pathname==='/'&&window.location.hash==='#aarohi-live'){
+  release();dialog.showModal();void availability()
+ }
  consent.onchange=()=>{if(!consent.checked&&(active||connecting))release('Consent withdrawn. Microphone is off.');else updateStart()}
  code.oninput=updateStart;start.onclick=()=>void connect()
  el('liveStop').onclick=()=>release()
