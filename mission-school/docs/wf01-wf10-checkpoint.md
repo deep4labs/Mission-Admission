@@ -102,3 +102,22 @@ review privacy/execution logging, and verify scheduling does not duplicate
 the API's maintenance timers. Keep all three scheduled workflows
 unpublished. Never activate a schedule, upgrade a service, expose credentials,
 or publish without explicit approval. Existing production data is out of scope.
+
+
+## Live n8n continuation — 29 December 2026 (IST)
+
+- At start, feature branch head was `f830b93d3bbbef30cdba84c4a8ed51dbfd46e62d`.
+- All ten existing Aarohi workflows were checked in the n8n Cloud inventory and remained unpublished. No duplicate workflows or schedules were created.
+- The operator's manual inbound WF01 tests observed HTTP 403 for missing and invalid header credentials.
+- New live valid-auth test: the existing temporary probe (`lFtVGmL3MU3GmRyz`) initially failed before sending any request because the shared inbound credential had Allowed HTTP Request Domains set to None. Following explicit operator approval, temporarily allowed only `agyan24x7.app.n8n.cloud`. A POST with an empty JSON body using the saved credential reached the WF01 Receive node successfully (1.402 s; probe 1.114 s). This proves inbound authentication, not full lead intake. No lead was created. Reverted allowed domains to None and verified the credential save.
+- n8n displayed the inbound authentication header in its transient test output. Cleared both displayed probe and WF01 execution outputs; no saved manual executions appeared in either workflow's history. Do not include secrets or raw headers in test evidence. Rotate the shared incoming secret before any publication and keep execution payload persistence disabled.
+- WF02 (`ceHehxCLwAvllKol`): manually executed the existing workflow with a temporary synthetic pinned Receive input, Hindi Class 5 enquiry, `allowAI:false`. The real staging HTTP node completed successfully (745 ms; full test 3.182 s), returned Class 5 and an appropriate Hindi academic-year question, engine Aarohi, and external AI consent false. Unpinned the temporary data and cleared the displayed execution. This did not independently exercise the WF02 webhook.
+- WF08 (`oQn8w6XsZhPkz6xB`): executed the existing workflow using a temporary synthetic pinned request ID. The actual staging report HTTP node completed successfully (940 ms; full test 3.37 s) and returned PostgreSQL storage, one automation lead, one CRM mirror row, zero pending sync and zero pending deletions. Unpinned the temporary input and cleared displayed execution.
+- Independently read Admission_Leads B1:B1000 through the Google Sheets connector. Six nonempty synthetic call IDs, six distinct, zero duplicates. The exact automation lead ID returned by WF08 has exactly one matching Sheets row. The five other synthetic IDs were not modified or attributed to the automation partition. This is exact API-report-to-Sheets ID readback, not an independent SQL query, and not proof of a newly created WF01 lead.
+- No saved executions appeared in the WF02 or WF08 execution histories; therefore no execution IDs are asserted. Live tests were real n8n test-mode executions, not production schedule runs.
+
+### Remaining release blockers
+
+The current source routes WF01–WF10 to the dedicated automation partition, but the ordinary /api/erase operation is scoped to a browser workspace, and no automation erasure workflow is exposed among WF01–WF10. Before creating fresh automation-partition test leads, establish a verified, bounded staging-only cleanup route or authorized exact-ID SQL/CRM cleanup that respects the existing erasure/audit and replay protections. Do not delete unrelated pre-existing synthetic records. The prior verified erasure of an API synthetic record does not prove that automation-partition cleanup works.
+
+Direct PostgreSQL readback, complete WF01 intake/replay via the webhook, controlled live network or CRM retry recovery, other workflow executions, isolated Calendar event integration, Stitch review, final regression/security verification and authorized production deployment remain pending. Existing source rejects production HTTP startup pending approved staff authentication. Do not activate or deploy production from this evidence.
