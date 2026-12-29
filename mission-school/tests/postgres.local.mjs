@@ -295,5 +295,8 @@ test('isolated WF01–WF10 run: real PostgreSQL, transport reset, scoped exact e
  assert.deepEqual((await A.read('automation')).leads.map(l=>l.id),baseline)
  assert.equal((await A.read(scope)).leads.length,0)
  assert.equal((await a`select lead from mission.retry_jobs where scope=${scope}`).length,0)
- assert.equal(sheet.filter(r=>String(r[1]).startsWith('demo-')).length,0)
+ // Other existing disposable workspaces may be mirrored by the normal
+ // server maintenance sweep. Verify only our two exact test IDs.
+ assert.equal(sheet.filter(r=>r[1]==='demo-'+lead.id||r[1]==='demo-'+other.id).length,0)
+ assert.deepEqual(await call('staging/automation/readback',{test_run_id:run,id:other.id,session_id:missed.session_id}),{records:0,retryJobs:0})
 })
