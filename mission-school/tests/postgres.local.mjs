@@ -11,6 +11,7 @@ import postgres from 'postgres'
 import {schoolStore} from '../integrations/supabase-crm.mjs'
 import {mutate,worker} from '../apps/api/outbox.mjs'
 import {build} from '../apps/api/server.mjs'
+import {readAutomationLead} from '../integrations/verify-wf01-readback.mjs'
 
 const path=mkdtempSync(join(tmpdir(),'mission-pg-')),port=randomInt(40000,59000)
 const connection=user=>postgres({host:'127.0.0.1',port,user,max:user==='postgres'?1:4,database:'postgres',connect_timeout:3})
@@ -151,6 +152,26 @@ test('HTTP staging uses PostgreSQL for intake and report',async t=>{
 
  assert.equal((await call('erase')).removed,1)
  await call('intake',{},409)
+})
+
+test('authenticated WF01 replay matches exactly one independent PostgreSQL automation record',async t=>{
+ const store=schoolStore(connection('mission_a'),schoolA,'staging','mission_a')
+ const token=randomUUID(),server=build({APP_ENV:'staging',AUTOMATION_TOKEN:token},{database:store})
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+ t.after(()=>new Promise(resolve=>server.close(resolve)))
+ const base='http://127.0.0.1:'+server.address().port
+ const payload={...fixture,session_id:randomUUID(),request_id:randomUUID(),channel:'none'}
+ const call=async()=>{const res=await fetch(base+'/api/wf/01',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(payload)});assert.equal(res.status,200);return res.json()}
+ const lead=await call()
+ assert.equal(lead.duplicate,false)
+ assert.deepEqual(await call(),lead)
+ const rows=await readAutomationLead(A,schoolA,lead.id)
+ assert.equal(rows.length,1)
+ assert.equal(rows[0].id,lead.id)
+ assert.equal(rows[0].session_id,payload.session_id)
+ assert.equal(rows[0].preferred_contact_channel,'none')
+ assert.deepEqual(await readAutomationLead(A,schoolA,randomUUID()),[])
+ assert.deepEqual(await readAutomationLead(B,schoolB,lead.id),[])
 })
 
 test('a failed queue insert rolls back both erasure and the audit mutation',async()=>{

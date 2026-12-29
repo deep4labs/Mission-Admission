@@ -224,7 +224,7 @@ if(process.argv[1]===fileURLToPath(import.meta.url)){
  }
  if(hasN8nImport(env)){
   void importStagingWorkflows(env).then(result=>{
-   console.log('Staging n8n import:',result.created,'created,',result.alreadyPresent,'already present; all remain inactive pending credential setup')
+   console.log('Staging n8n import:',result.created,'created,',result.alreadyPresent,'already present; no existing workflow modified or activated')
   }).catch(()=>{
    console.error('Staging n8n import failed; workflow details and API credentials were not logged')
   })

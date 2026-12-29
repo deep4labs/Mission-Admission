@@ -56,7 +56,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($json) }}",
         "options": {
-          "timeout": 30000
+          "timeout": 120000
         }
       },
       "notes": "API enforces permissions, validation and consent",

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import vm from 'node:vm'
 test('Stitch screens retain reception, booking, staff navigation and explicit AI opt-in',async()=>{
- const html=fs.readFileSync('apps/web/index.html','utf8'),source=fs.readFileSync('apps/web/app.js','utf8')
+ const html=fs.readFileSync(new URL('../apps/web/index.html',import.meta.url),'utf8'),source=fs.readFileSync(new URL('../apps/web/app.js',import.meta.url),'utf8')
  const dom=new Map([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],{id:m[1],checked:false,value:'',hidden:false,children:[],options:[],textContent:'',attrs:{},classList:{toggle(){}},replaceChildren(...args){this.children=args;this.options=args},append(...args){this.children.push(...args)},setAttribute(k,v){this.attrs[k]=v},scrollIntoView(){},focus(){},reset(){},click(){return this.onclick?.({preventDefault(){}})},querySelector(){return {textContent:''}}}]))
  for(const id of ['booking','admin','dashboard','times'])dom.get(id).hidden=true
  dom.get('language').value='hi';dom.get('intent').value='enquiry'
@@ -87,7 +87,7 @@ test('Stitch portrait is served under the existing same-origin policy',async t=>
 })
 
 test('modern reception shows native live as the primary voice entry point and hides the browser backup in settings',()=>{
- const html=fs.readFileSync('apps/web/index.html','utf8'),live=fs.readFileSync('apps/web/live.js','utf8')
+ const html=fs.readFileSync(new URL('../apps/web/index.html',import.meta.url),'utf8'),live=fs.readFileSync(new URL('../apps/web/live.js',import.meta.url),'utf8')
  const chat=html.slice(html.indexOf('<div id="receptionWorkspace"'),html.indexOf('<div id="booking"'))
  assert.match(chat,/modern-reception/)
  assert.match(chat,/id="mobileLive"[^>]*>.*Talk to Aarohi/)

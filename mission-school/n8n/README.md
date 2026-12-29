@@ -1,7 +1,13 @@
 # अGyan360 demo workflows
+
+> **29 December 2026 checkpoint:** the ten Aarohi workflows already exist in the
+> authenticated agyan24x7 n8n Cloud workspace, all unpublished. Do not import
+> them again or enable the separate Render n8n importer. See
+> [WF01–WF10 continuation evidence](../docs/wf01-wf10-checkpoint.md).
+
 Target import test version n8n 1.123.0 in an isolated disposable environment. Runtime import and node compatibility are unverified. Do not expose the test instance. Run a separately maintained n8n service with persistent storage and protected credentials for any later deployment.
 
-Import each JSON independently as inactive. Replace demo.invalid with the approved demo HTTPS origin. Configure outgoing HTTP Header Auth with Authorization and Bearer followed by the server AUTOMATION_TOKEN. Use a different incoming Header Auth credential for each webhook. Do not publish these endpoints to browsers. Test using the sticky note JSON and a fresh UUID per operation. Reuse that UUID only for the same retry. For 03, 07 and 10 execute manually in test mode. Failed API calls retry once and stop. Review failures without recording payloads.
+For a disposable new runtime only, import each JSON independently as inactive. For the existing cloud workspace, configure the already-created workflows in place. Replace demo.invalid with the approved demo HTTPS origin. Configure outgoing HTTP Header Auth with Authorization and Bearer followed by the server AUTOMATION_TOKEN. Use a different incoming Header Auth credential for each webhook. Do not publish these endpoints to browsers. Test using the sticky note JSON and a fresh UUID per operation. Reuse that UUID only for the same retry. For 03, 07 and 10 execute manually in test mode. Failed API calls retry once and stop. The checked-in HTTP timeout is 120 seconds to accommodate the confirmed staging cold start behavior. Review failures without recording payloads.
 
 |WF|Exercise|Expected|
 |---|---|---|
@@ -19,7 +25,7 @@ Import each JSON independently as inactive. Replace demo.invalid with the approv
 The API owns validation and all business rules. WF09 only stops contact. Erasure and retention are separate server actions. WF10 compares local versions only. The automated test parses exports, runs preparation code and exercises API examples. It cannot establish actual importability.
 
 
-## Live staging runtime status (24 December 2026)
+## Historical separate Render n8n runtime status (24 December 2026)
 
 The existing free Render n8n service is `https://n8n-service-tztm.onrender.com` and its current image reports n8n **3.7.6**. The workflow exports above were authored against a target import test of **1.123.0**. They have **not** been imported into the live 3.7.6 runtime. The live n8n Postgres database currently reports zero workflows, zero API keys and zero executions. Do not claim workflow execution or activate these exports until node compatibility has been tested against a disposable copy of the current runtime and an authenticated n8n API session is available. The 10 exported examples are tested against the demo API by repository regression tests only; this is not n8n execution.
 
