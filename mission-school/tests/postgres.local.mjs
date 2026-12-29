@@ -221,3 +221,79 @@ test('knowledge revisions and immutable review history are school isolated',asyn
  await assert.rejects(a`delete from mission.knowledge_history where id=${id}`,{code:'42501'})
  await ka.change('disable',{id,version:2});assert.equal((await ka.list()).find(r=>r.id===id).approval,'disabled')
 })
+
+
+test('isolated WF01–WF10 run: real PostgreSQL, transport reset, scoped exact erasure and provider readback',async t=>{
+ const run=randomUUID(),scope='automation-test:'+run,token=randomUUID()
+ const store=schoolStore(connection('mission_a'),schoolA,'staging','mission_a')
+ const {sync}=await import('../integrations/google.mjs')
+ const headers=(await import('../integrations/headers.json',{with:{type:'json'}})).default
+ const sheet=[headers]
+ const client={read:async()=>structuredClone(sheet),write:async(n,row)=>{sheet[n-1]=structuredClone(row)}}
+ const server=build({APP_ENV:'staging',AUTOMATION_TOKEN:token,STAGING_AUTOMATION_TEST_RUN:run,SUPABASE_SCHOOL_ID:schoolA},
+  {database:store,crmClients:{sheets:(lead,remove)=>sync(client,lead,remove)}})
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+ t.after(()=>new Promise(resolve=>server.close(resolve)))
+ const base='http://127.0.0.1:'+server.address().port
+ const auth={Authorization:'Bearer '+token,'Content-Type':'application/json'}
+ const post=(path,body,headers=auth)=>fetch(base+'/api/'+path,{method:'POST',headers,body:JSON.stringify(body)})
+ async function call(path,body,status=200,headers=auth){
+  const r=await post(path,body,headers);assert.equal(r.status,status,path);return r.json()
+ }
+ const wf=(n,body={},status=200)=>call('wf/'+n,{request_id:randomUUID(),test_run_id:run,...body},status)
+ const baseline=(await A.read('automation')).leads.map(l=>l.id)
+ await call('wf/08',{},403)
+ await wf('08',{test_run_id:randomUUID()},403)
+ await call('wf/08',{test_run_id:run},401,{'Content-Type':'application/json'})
+ await wf('02',{allowAI:true},403)
+ assert.equal((await wf('08')).leads.length,0)
+ const intake={...fixture,session_id:randomUUID(),channel:'none',request_id:randomUUID(),test_run_id:run,test_drop_response:true}
+ await wf('01',{...intake,consent:false},403)
+ // The actual HTTP connection is destroyed only after the first committed result.
+ await assert.rejects(post('wf/01',intake),/fetch failed/)
+ const lead=await call('wf/01',intake)
+ assert.equal(lead.duplicate,false)
+ assert.deepEqual(await call('wf/01',intake),lead)
+ const exact={test_run_id:run,id:lead.id,session_id:intake.session_id}
+ const verify=()=>call('staging/automation/readback',exact)
+ assert.deepEqual(await verify(),{records:1,retryJobs:0})
+ assert.equal((await a`select id from mission.enquiries where school=${schoolA} and scope=${scope} and id=${lead.id}`).length,1)
+ assert.equal(sheet.filter(r=>r[1]==='demo-'+lead.id).length,1)
+ const duplicate=await wf('01',{...intake,request_id:randomUUID(),test_drop_response:true})
+ assert.equal(duplicate.duplicate,true);assert.equal(duplicate.id,lead.id)
+ assert.equal(sheet.filter(r=>r[1]==='demo-'+lead.id).length,1)
+ const counselling=await wf('02',{language:'hi',history:[{role:'user',text:'Class 5 admission'}],allowAI:false})
+ assert.equal(counselling.engine,'Aarohi')
+ assert.equal((await wf('03')).count,0)
+ assert.equal((await wf('04',{id:lead.id,session_id:intake.session_id,owner:'Anita'})).id,lead.id)
+ const slot=(await (await fetch(base+'/api/options')).json()).slots[0]
+ const booking=await wf('05',{id:lead.id,session_id:intake.session_id,slot})
+ assert.equal(booking.slot,slot)
+ assert.equal((await wf('05',{id:lead.id,session_id:intake.session_id,slot})).existing,true)
+ const missed={...fixture,parent:'Kabir Demo',session_id:randomUUID(),channel:'none',fail:true}
+ const other=await wf('06',missed)
+ assert.notEqual(other.id,lead.id)
+ assert.equal(sheet.filter(r=>r[1]==='demo-'+other.id).length,0)
+ assert.ok((await wf('07')).count>=1)
+ assert.equal(sheet.filter(r=>r[1]==='demo-'+other.id).length,1)
+ assert.equal((await wf('08')).leads.length,2)
+ await wf('09',{id:lead.id,session_id:intake.session_id})
+ assert.equal((await wf('10')).count,0)
+ const erase=(body,status=200)=>call('staging/automation/erase',{...body,confirm:'erase-synthetic-test-lead'},status)
+ await erase({...exact,session_id:randomUUID()},404)
+ if(baseline.length)await erase({...exact,id:baseline[0]},404)
+ await call('staging/automation/erase',{...exact,confirm:'no'},403)
+ assert.deepEqual(await erase(exact),{removed:1,pendingDeletes:0})
+ assert.deepEqual(await verify(),{records:0,retryJobs:0})
+ assert.equal((await a`select id from mission.enquiries where id=${lead.id}`).length,0)
+ assert.equal((await a`select lead from mission.appointments where lead=${lead.id}`).length,0)
+ assert.equal((await a`select lead from mission.consents where lead=${lead.id}`).length,0)
+ assert.equal(sheet.filter(r=>r[1]==='demo-'+lead.id).length,0)
+ await call('wf/01',intake,409)
+ await call('wf/01',{...intake,request_id:randomUUID()},409)
+ assert.deepEqual(await erase({test_run_id:run,id:other.id,session_id:missed.session_id}),{removed:1,pendingDeletes:0})
+ assert.deepEqual((await A.read('automation')).leads.map(l=>l.id),baseline)
+ assert.equal((await A.read(scope)).leads.length,0)
+ assert.equal((await a`select lead from mission.retry_jobs where scope=${scope}`).length,0)
+ assert.equal(sheet.filter(r=>String(r[1]).startsWith('demo-')).length,0)
+})

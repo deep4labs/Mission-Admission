@@ -9,7 +9,7 @@ import {grades,sessions,languages} from '../../packages/school-knowledge/demo.mj
 import {receptionTurn} from '../../packages/school-knowledge/reception.mjs'
 import {selectSyntheticTone} from '../../packages/ai-counsellor/synthetic-preview.mjs'
 import {generate} from '../../packages/ai-counsellor/gemini.mjs'
-import {google} from '../../integrations/google.mjs'
+import {google,sheetRow} from '../../integrations/google.mjs'
 import {verifySyntheticLead} from '../../integrations/verify-render-google.mjs'
 import {mirrors,worker,mutate,pending} from './outbox.mjs'
 import {hasN8nImport, importStagingWorkflows} from '../../integrations/n8n-import.mjs'
@@ -18,6 +18,7 @@ import {knowledgeAdmin} from './knowledge-admin.mjs'
 import {createLiveGateway} from './live.mjs'
 import {verifyHindiGemini} from '../../integrations/verify-gemini.mjs'
 const hash=x=>createHash('sha256').update(x).digest()
+const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(x)
 const staff=['report','assign','advance','retry','reconcile','due','retention','simulate','schedule-followup','resolve-complaint','escalations-assign','escalations-accept','escalations-resolve','escalations-note','escalations-priority','counsellor-availability']
 const jobs=['','intake','chat','due','handoff','book','call','retry','report','optout','reconcile']
 export function build(env=process.env,dependencies={}){
@@ -33,7 +34,13 @@ export function build(env=process.env,dependencies={}){
  if(file){writeFileSync(file+'.tmp',JSON.stringify(next),{mode:0o600});renameSync(file+'.tmp',file)}
  db=next
  }
- const clients=mirrors(env),providers=Object.keys(clients)
+ const clients=dependencies.crmClients||mirrors(env),providers=Object.keys(clients)
+ // One explicitly configured, disposable run; normal automation must not
+ // accidentally receive test requests while this isolation gate is enabled.
+ const run=env.STAGING_AUTOMATION_TEST_RUN
+ if(run!==undefined&&!(env.APP_ENV==='staging'&&pg&&uuid(run)&&providers.includes('sheets')))
+  throw Error('Isolated automation tests require staging PostgreSQL, Sheets and a run UUID')
+ const testPartition=run===undefined?null:'automation-test:'+run
  const read=scope=>store?store.read(scope):db
  const save=(scope,next)=>store?store.save(scope,next):commit(next)
  const queue=worker(clients,read,save,pg)
@@ -133,25 +140,69 @@ export function build(env=process.env,dependencies={}){
  ensure(req.method==='POST'&&url.startsWith('/api/'),'Missing route',404)
  ensure(req.headers['content-type']?.split(';')[0]==='application/json','JSON required',415)
  const job=/^\/api\/wf\/(0[1-9]|10)$/.exec(url)
+ const testAction=url==='/api/staging/automation/erase'?'erase':url==='/api/staging/automation/readback'?'readback':null
+ const automation=!!job||!!testAction
  const op=job?jobs[Number(job[1])]:url.slice(5)
- ensure(job||op.startsWith('knowledge/')||['live/start','chat','intake','update','optout','erase','handoff','book','request-escalation','telemetry',...staff].includes(op),'Unknown route',404)
+ ensure(automation||op.startsWith('knowledge/')||['live/start','chat','intake','update','optout','erase','handoff','book','request-escalation','telemetry',...staff].includes(op),'Unknown route',404)
  const knowledgeOp=!job&&['knowledge/list','knowledge/history','knowledge/edit','knowledge/approve','knowledge/disable'].includes(op)
- const privileged=!!job||staff.includes(op)||knowledgeOp
- if(store&&!job)ensure(scope,'Refresh to initialise your demo',401)
+ const privileged=automation||staff.includes(op)||knowledgeOp
+ if(store&&!automation)ensure(scope,'Refresh to initialise your demo',401)
  // A browser workspace cookie isolates records; it is not a staff credential.
  if(privileged){
- const secret=job?env.AUTOMATION_TOKEN:knowledgeOp?(env.KNOWLEDGE_ADMIN_TOKEN||env.ADMIN_TOKEN):env.ADMIN_TOKEN
+ const secret=automation?env.AUTOMATION_TOKEN:knowledgeOp?(env.KNOWLEDGE_ADMIN_TOKEN||env.ADMIN_TOKEN):env.ADMIN_TOKEN
  ensure(secret?.length>=24&&timingSafeEqual(hash(req.headers.authorization||''),hash('Bearer '+secret)),'Access denied',401)
  }
  let size=0;const chunks=[]
  for await(const chunk of req){size+=chunk.length;ensure(size<=40000,'Request too large',413);chunks.push(chunk)}
  const b=JSON.parse(Buffer.concat(chunks).toString())
  ensure(b&&typeof b==='object'&&!Array.isArray(b))
- const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(x)
+ if(automation){
+  if(testPartition)ensure(b.test_run_id===run,'Exact isolated test run required',403)
+  else ensure(!testAction&&!Object.hasOwn(b,'test_run_id')&&!Object.hasOwn(b,'test_drop_response'),'Isolated automation tests disabled',403)
+ }else ensure(!Object.hasOwn(b,'test_run_id')&&!Object.hasOwn(b,'test_drop_response'),'Test input not allowed',403)
+ const isolated=automation&&!!testPartition
+ if(isolated){
+  ensure(b.allowAI!==true,'External AI disabled for isolated tests',403)
+  if(Object.hasOwn(b,'test_drop_response'))ensure(job&&op==='intake'&&b.test_drop_response===true,'Invalid test fault',400)
+ }
+ if(testAction){
+  // Explicit exact ID and matching session only. This is NOT a general
+  // administrative delete endpoint, and has no browser/normal automation path.
+  ensure(uuid(b.id)&&uuid(b.session_id),'Exact lead and session required')
+  const fields=testAction==='erase'?['test_run_id','id','session_id','confirm']:['test_run_id','id','session_id']
+  ensure(Object.keys(b).length===fields.length&&fields.every(k=>Object.hasOwn(b,k)),'Unexpected test fields')
+  if(testAction==='readback'){
+   // Separate read transaction, direct SQL rather than the workflow result
+   // or state mirror. Return only scoped counts, never payload/credentials.
+   const counts=await pg.transaction(testPartition,async({tx})=>{
+    const [row]=await tx`select count(*)::int as records,
+      count(*) filter(where session_id=${b.session_id}::uuid)::int as matching_session
+      from mission.enquiries where school=${env.SUPABASE_SCHOOL_ID} and scope=${testPartition} and id=${b.id}::uuid`
+    ensure(row.records===row.matching_session,'Test lead unavailable',404)
+    const [jobs]=await tx`select count(*)::int as retry_jobs from mission.retry_jobs
+      where school=${env.SUPABASE_SCHOOL_ID} and scope=${testPartition} and lead=${b.id}::uuid`
+    return {records:row.records,retryJobs:jobs.retry_jobs}
+   })
+   return out(counts)
+  }
+  ensure(b.confirm==='erase-synthetic-test-lead','Explicit exact erasure confirmation required',403)
+  const outcome=await change(testPartition,'erase',next=>{
+   const lead=next.leads.find(l=>l.id===b.id&&l.session_id===b.session_id)
+   ensure(lead&&next.leads.filter(l=>l.session_id===b.session_id).length===1,'Test lead unavailable',404)
+   // Same pinned synthetic validation as the Sheets upsert.
+   sheetRow(lead)
+   const result=mutate(next,'erase',{session_id:b.session_id},providers)
+   ensure(result.removed===1,'Exact erasure required',409)
+   return {write:true,result}
+  })
+  await queue.drain(testPartition)
+  const pendingDeletes=((await read(testPartition)).outbox||[]).filter(j=>j.id===b.id&&j.remove).length
+  return out({...outcome.result,pendingDeletes},pendingDeletes?202:200)
+ }
  if(!privileged||['intake','call','optout','book','handoff','request-escalation','telemetry'].includes(op))ensure(uuid(b.session_id),'Session required')
  else delete b.session_id
  if(op==='live/start')return out(await live.start(b,scope))
- const partition=job?'automation':scope
+ const partition=job?(testPartition||'automation'):scope
  if(op==='telemetry'){
   ensure(['voice_recognition_failure','guardian_marked_misunderstood','human_escalation_request'].includes(b.signal),'Unknown analytics signal',400)
   metrics.recordSignal(scope,hash(b.session_id).toString('hex'),b.signal)
@@ -203,6 +254,13 @@ export function build(env=process.env,dependencies={}){
    })
   }
   if(op==='erase'||op==='retention')result.pendingDeletes=(await read(partition)).outbox?.filter(j=>j.remove).length||0
+ }
+ // Controlled ambiguous transport outcome: the isolated WF01 write and
+ // delivery have committed, but the first response is deliberately lost.
+ // A same-request-ID retry returns the saved result, without another write.
+ if(isolated&&op==='intake'&&b.test_drop_response===true&&outcome.write&&result.duplicate===false){
+  req.socket.destroy()
+  return
  }
  out(result)
  }catch(e){if(e.code==='23505')return out({error:'Duplicate or unavailable slot'},409);out({error:Number.isInteger(e.code)&&e.code>=400&&e.code<=599?e.message:'Unable to process request'},Number.isInteger(e.code)&&e.code>=400&&e.code<=599?e.code:e instanceof SyntaxError?400:500)}

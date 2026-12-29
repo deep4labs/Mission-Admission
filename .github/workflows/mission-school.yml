@@ -19,3 +19,21 @@ jobs:
           node-version: 24
       - run: npm ci --no-audit --no-fund
       - run: npm run check && npm test
+
+  postgres:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mission-school
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - name: Run disposable PostgreSQL integration tests
+        run: |
+          bin="$(find /usr/lib/postgresql -name initdb -type f | sort -V | tail -1)"
+          test -x "$bin"
+          export PATH="$(dirname "$bin"):$PATH"
+          npm run test:postgres
