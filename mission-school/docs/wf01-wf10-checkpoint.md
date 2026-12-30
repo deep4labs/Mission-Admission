@@ -294,3 +294,5 @@ Resume Mission School – Aarohi from the latest HANDOVER NOW in mission-school/
 
 - Hosted protected legacy readback executed once at 17:16:28 IST, editor log node `Authenticated WF01 test` **Success in 904 ms**, visible output `records=1`, `retryJobs=0`. Manual execution ID not exposed by editor/privacy retention; no ID fabricated. This is endpoint readback evidence, not WF02–WF10 sign-off.
 - Next: exact legacy erase with confirmation, independent DB/Sheets verification, probe restore, staging gate cleanup.
+
+- Temporary probe version `9ac27cc5-0f25-4170-8ee1-4dd14c94b566` independently read back: inactive, privacy saves off, authenticated POST exact `/api/staging/legacy/erase`, same configured lead/session/run plus `confirm=erase-synthetic-test-lead`. Prepared only; erase not yet executed. No unrelated data targeted.
