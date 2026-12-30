@@ -296,3 +296,5 @@ Resume Mission School – Aarohi from the latest HANDOVER NOW in mission-school/
 - Next: exact legacy erase with confirmation, independent DB/Sheets verification, probe restore, staging gate cleanup.
 
 - Temporary probe version `9ac27cc5-0f25-4170-8ee1-4dd14c94b566` independently read back: inactive, privacy saves off, authenticated POST exact `/api/staging/legacy/erase`, same configured lead/session/run plus `confirm=erase-synthetic-test-lead`. Prepared only; erase not yet executed. No unrelated data targeted.
+
+- Exact synthetic legacy erase sent once via n8n manual execution **87** (started). Retention-off execution details subsequently unavailable; no fabricated HTTP response. Independent Supabase staging readback: target lead 0, session leads 0, consents 0, appointments 0, events 0, retry jobs 0. Google Sheets ID column independently read: target 0, five remaining distinct IDs, zero duplicates. Exact lead `f9ffb805-1902-4017-b9a1-bb9c66b6b0f4` cleanup verified across both stores. No SQL mutation or direct Sheets deletion. No new synthetic records in this milestone.
