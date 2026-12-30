@@ -291,3 +291,6 @@ Resume Mission School – Aarohi from the latest HANDOVER NOW in mission-school/
 ### Isolated deployment live / temporary probe readback (30 Dec 2026)
 - Render deploy `dep-dcqes9vlk1mc73b21eig` reached `live`, revision `b1d1ed1af99dbec98c696b6535daa0440f10acb6`; temporary test run `aa2009f3-7ec5-4ff6-ac69-1d41c385ced7` and exact legacy scope enabled; startup Gemini and n8n import temporarily disabled.
 - Existing inactive test probe `lFtVGmL3MU3GmRyz` draft changed to authenticated POST `/api/staging/legacy/readback`, readback verified version `025b601d-f1ef-4687-949a-c627d24aa7c1`; exact target pair only; save settings remain off. Restore original `9ebbf69e-d172-4c4d-b167-af38596a2c23` after exact cleanup tests. No execution claimed yet.
+
+- Hosted protected legacy readback executed once at 17:16:28 IST, editor log node `Authenticated WF01 test` **Success in 904 ms**, visible output `records=1`, `retryJobs=0`. Manual execution ID not exposed by editor/privacy retention; no ID fabricated. This is endpoint readback evidence, not WF02–WF10 sign-off.
+- Next: exact legacy erase with confirmation, independent DB/Sheets verification, probe restore, staging gate cleanup.
