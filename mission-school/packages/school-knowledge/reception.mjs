@@ -191,7 +191,15 @@ export function receptionTurn(history,lang,prior={}){
    answer=rows.map(r=>safeAnswer(r,lang).match(/^.*?[.!?।](?:\s|$)/u)?.[0]?.trim()||safeAnswer(r,lang)).join(' ')+' '+t('अंतिम पुष्टि स्कूल से करें।','Final confirmation school se karein.','Confirm the details with the school.')
   }
   if(topics.includes('fees')&&grade)answer=t(grade+' के लिए ',grade+' ke liye ','For '+grade+', ')+answer
-  if(old.kind==='empathy')answer=old.reply+' '+answer
+  if(old.kind==='empathy'){
+   // A fee-only worry needs empathy about costs, not unrelated child
+   // wellbeing or teacher support. Keep genuine mixed or general concerns.
+   const financialOnly=topics.every(topic=>['fees','admission-charges','refund','scholarship','sibling'].includes(topic))
+   const prefix=old.empathyFocus==='general-worry'&&financialOnly&&!frame.current.some(code=>['safety','learning'].includes(code))
+     ?t('आपकी फीस की चिंता समझ सकती हूँ।','Fees ki chinta samajh sakti hoon.','I understand your concern about the fees.')
+     :old.reply
+   answer=prefix+' '+answer
+  }
   else if(frame.overwhelmed)answer=t('समझ गई, एक बात से शुरू करते हैं। ','Samajh gayi, ek baat se shuru karte hain. ','I understand; let’s take this one thing at a time. ')+answer
   if(old.kind==='support'&&!topics.includes('complaint'))answer=old.reply+' '+answer
   if(/^(?:hello|hi|hey|नमस्ते|नमस्कार|namaste)\b|^नमस्ते|^नमस्कार/.test(q))answer=t('नमस्ते! ','Namaste! ','Hello! ')+answer
