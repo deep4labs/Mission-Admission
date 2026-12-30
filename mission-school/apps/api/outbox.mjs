@@ -80,9 +80,9 @@ export function mutate(db,op,input,providers,now=Date.now()){
 // await so an older acknowledgement cannot overwrite a newer edit or erase.
 export function worker(clients,read,save,store){
  let tail=Promise.resolve(),closed=false
- async function run(scope,force){
+ async function run(scope,force,onlyId){
   if(closed)return 0
-  const batch=((await read(scope)).outbox||[]).filter(j=>force||j.after<=Date.now())
+  const batch=((await read(scope)).outbox||[]).filter(j=>(!onlyId||j.id===onlyId)&&(force||j.after<=Date.now()))
   let done=0
   for(const {key} of batch){
    if(closed)break
@@ -114,8 +114,8 @@ export function worker(clients,read,save,store){
   return done
  }
  return {
-  drain(scope,force=false){
-   const next=tail.then(()=>run(scope,force))
+  drain(scope,force=false,onlyId){
+   const next=tail.then(()=>run(scope,force,onlyId))
    tail=next.catch(()=>console.error('CRM queue storage failure'))
    return next
   },

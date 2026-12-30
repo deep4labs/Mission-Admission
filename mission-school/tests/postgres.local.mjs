@@ -300,3 +300,48 @@ test('isolated WF01–WF10 run: real PostgreSQL, transport reset, scoped exact e
  assert.equal(sheet.filter(r=>r[1]==='demo-'+lead.id||r[1]==='demo-'+other.id).length,0)
  assert.deepEqual(await call('staging/automation/readback',{test_run_id:run,id:other.id,session_id:missed.session_id}),{records:0,retryJobs:0})
 })
+
+
+test('legacy cleanup is opt-in, exact-pair, synthetic-only and preserves other automation records',async t=>{
+ const run=randomUUID(),token=randomUUID(),scope='automation',session_id=randomUUID()
+ const store=schoolStore(connection('mission_a'),schoolA,'staging','mission_a')
+ const {sync}=await import('../integrations/google.mjs')
+ const headers=(await import('../integrations/headers.json',{with:{type:'json'}})).default
+ const sheet=[headers],client={read:async()=>structuredClone(sheet),write:async(n,row)=>{sheet[n-1]=structuredClone(row)}}
+ const payload={...fixture,parent:'Kabir Demo',channel:'none',session_id,request_id:randomUUID()}
+ const lead=await A.transaction(scope,async io=>{
+  const state=await io.read(),result=mutate(state,'intake',payload,['sheets'])
+  state.requests.push({owner:session_id,key:payload.request_id,digest:'fixture',result,id:result.id})
+  await io.save(state,'intake');return result
+ })
+ const current=await A.read(scope)
+ const others=current.leads.filter(l=>l.id!==lead.id).map(l=>l.id)
+ await sync(client,current.leads.find(l=>l.id===lead.id))
+ const env={APP_ENV:'staging',AUTOMATION_TOKEN:token,STAGING_AUTOMATION_TEST_RUN:run,SUPABASE_SCHOOL_ID:schoolA}
+ const deps={database:store,crmClients:{sheets:(l,remove)=>sync(client,l,remove)}}
+ assert.throws(()=>build({...env,STAGING_LEGACY_CLEANUP_ID:lead.id},deps),/Legacy cleanup requires/)
+ const server=build({...env,STAGING_LEGACY_CLEANUP_ID:lead.id,STAGING_LEGACY_CLEANUP_SESSION:session_id},deps)
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+ t.after(()=>new Promise(resolve=>server.close(resolve)))
+ const base='http://127.0.0.1:'+server.address().port
+ const auth={Authorization:'Bearer '+token,'Content-Type':'application/json'}
+ const exact={test_run_id:run,id:lead.id,session_id}
+ async function call(path,body,status=200,headers=auth){
+  const response=await fetch(base+'/api/staging/legacy/'+path,{method:'POST',headers,body:JSON.stringify(body)})
+  assert.equal(response.status,status,path);return response.json()
+ }
+ await call('readback',exact,401,{'Content-Type':'application/json'})
+ await call('readback',{...exact,test_run_id:randomUUID()},403)
+ await call('readback',{...exact,id:randomUUID()},404)
+ await call('erase',{...exact,session_id:randomUUID(),confirm:'erase-synthetic-test-lead'},404)
+ await call('erase',{...exact,confirm:'no'},403)
+ assert.equal((await call('readback',exact)).records,1)
+ assert.deepEqual(await call('erase',{...exact,confirm:'erase-synthetic-test-lead'}),{removed:1,pendingDeletes:0})
+ assert.deepEqual(await call('readback',exact),{records:0,retryJobs:0})
+ assert.equal(sheet.filter(r=>r[1]==='demo-'+lead.id).length,0)
+ assert.deepEqual((await A.read(scope)).leads.map(l=>l.id),others)
+ assert.equal((await a`select id from mission.enquiries where id=${lead.id}`).length,0)
+ // Same and fresh request identifiers cannot resurrect this erased session.
+ await assert.rejects(A.transaction(scope,async io=>{const state=await io.read();mutate(state,'intake',payload,[]);await io.save(state,'intake')}),{code:409})
+ await assert.rejects(A.transaction(scope,async io=>{const state=await io.read();mutate(state,'intake',{...payload,request_id:randomUUID()},[]);await io.save(state,'intake')}),{code:409})
+})

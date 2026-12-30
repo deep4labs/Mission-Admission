@@ -41,6 +41,10 @@ export function build(env=process.env,dependencies={}){
  if(run!==undefined&&!(env.APP_ENV==='staging'&&pg&&uuid(run)&&providers.includes('sheets')))
   throw Error('Isolated automation tests require staging PostgreSQL, Sheets and a run UUID')
  const testPartition=run===undefined?null:'automation-test:'+run
+ // Opt-in one exact legacy pair only; never accepts an arbitrary scope or ID.
+ const legacyId=env.STAGING_LEGACY_CLEANUP_ID,legacySession=env.STAGING_LEGACY_CLEANUP_SESSION
+ if((legacyId!==undefined||legacySession!==undefined)&&!(testPartition&&uuid(legacyId)&&uuid(legacySession)))
+  throw Error('Legacy cleanup requires isolated staging and exact lead/session UUIDs')
  const read=scope=>store?store.read(scope):db
  const save=(scope,next)=>store?store.save(scope,next):commit(next)
  const queue=worker(clients,read,save,pg)
@@ -140,7 +144,8 @@ export function build(env=process.env,dependencies={}){
  ensure(req.method==='POST'&&url.startsWith('/api/'),'Missing route',404)
  ensure(req.headers['content-type']?.split(';')[0]==='application/json','JSON required',415)
  const job=/^\/api\/wf\/(0[1-9]|10)$/.exec(url)
- const testAction=url==='/api/staging/automation/erase'?'erase':url==='/api/staging/automation/readback'?'readback':null
+ const legacyAction=url==='/api/staging/legacy/erase'?'erase':url==='/api/staging/legacy/readback'?'readback':null
+ const testAction=legacyAction||(url==='/api/staging/automation/erase'?'erase':url==='/api/staging/automation/readback'?'readback':null)
  const automation=!!job||!!testAction
  const op=job?jobs[Number(job[1])]:url.slice(5)
  ensure(automation||op.startsWith('knowledge/')||['live/start','chat','intake','update','optout','erase','handoff','book','request-escalation','telemetry',...staff].includes(op),'Unknown route',404)
@@ -171,32 +176,37 @@ export function build(env=process.env,dependencies={}){
   ensure(uuid(b.id)&&uuid(b.session_id),'Exact lead and session required')
   const fields=testAction==='erase'?['test_run_id','id','session_id','confirm']:['test_run_id','id','session_id']
   ensure(Object.keys(b).length===fields.length&&fields.every(k=>Object.hasOwn(b,k)),'Unexpected test fields')
+  if(legacyAction)ensure(legacyId&&legacySession&&b.id===legacyId&&b.session_id===legacySession,'Legacy test lead unavailable',404)
+  const targetPartition=legacyAction?'automation':testPartition
   if(testAction==='readback'){
    // Separate read transaction, direct SQL rather than the workflow result
    // or state mirror. Return only scoped counts, never payload/credentials.
-   const counts=await pg.transaction(testPartition,async({tx})=>{
+   const counts=await pg.transaction(targetPartition,async({tx})=>{
     const [row]=await tx`select count(*)::int as records,
       count(*) filter(where session_id=${b.session_id}::uuid)::int as matching_session
-      from mission.enquiries where school=${env.SUPABASE_SCHOOL_ID} and scope=${testPartition} and id=${b.id}::uuid`
+      from mission.enquiries where school=${env.SUPABASE_SCHOOL_ID} and scope=${targetPartition} and id=${b.id}::uuid`
     ensure(row.records===row.matching_session,'Test lead unavailable',404)
     const [jobs]=await tx`select count(*)::int as retry_jobs from mission.retry_jobs
-      where school=${env.SUPABASE_SCHOOL_ID} and scope=${testPartition} and lead=${b.id}::uuid`
+      where school=${env.SUPABASE_SCHOOL_ID} and scope=${targetPartition} and lead=${b.id}::uuid`
     return {records:row.records,retryJobs:jobs.retry_jobs}
    })
    return out(counts)
   }
   ensure(b.confirm==='erase-synthetic-test-lead','Explicit exact erasure confirmation required',403)
-  const outcome=await change(testPartition,'erase',next=>{
+  const outcome=await change(targetPartition,'erase',next=>{
    const lead=next.leads.find(l=>l.id===b.id&&l.session_id===b.session_id)
    ensure(lead&&next.leads.filter(l=>l.session_id===b.session_id).length===1,'Test lead unavailable',404)
    // Same pinned synthetic validation as the Sheets upsert.
    sheetRow(lead)
+   const unrelated=state=>JSON.stringify({leads:state.leads.filter(l=>l.id!==b.id),outbox:(state.outbox||[]).filter(j=>j.id!==b.id),requests:(state.requests||[]).filter(r=>r.id!==b.id&&r.owner!==b.session_id)})
+   const before=legacyAction?unrelated(next):null
    const result=mutate(next,'erase',{session_id:b.session_id},providers)
    ensure(result.removed===1,'Exact erasure required',409)
+   if(legacyAction)ensure(unrelated(next)===before,'Unrelated records would change',409)
    return {write:true,result}
   })
-  await queue.drain(testPartition)
-  const pendingDeletes=((await read(testPartition)).outbox||[]).filter(j=>j.id===b.id&&j.remove).length
+  await queue.drain(targetPartition,false,b.id)
+  const pendingDeletes=((await read(targetPartition)).outbox||[]).filter(j=>j.id===b.id&&j.remove).length
   return out({...outcome.result,pendingDeletes},pendingDeletes?202:200)
  }
  if(!privileged||['intake','call','optout','book','handoff','request-escalation','telemetry'].includes(op))ensure(uuid(b.session_id),'Session required')
