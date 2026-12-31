@@ -64,3 +64,33 @@ test('Hinglish fee concerns and pause are understood',()=>{
  assert.match(turn('fees bahut expensive hain','hinglish').reply,/budget|fees|kharcha/i)
  assert.match(turn('main soch kar bataunga','hinglish').reply,/sochiye|request|contact/i)
 })
+
+
+test('fee-only worry uses topic-specific empathy and the verified fee boundary in Hindi, Hinglish and English',()=>{
+ const cases=[
+  ['hi','मुझे कक्षा 6 की फीस की चिंता है, कितनी फीस होगी?',/फीस की चिंता/,/फीस की सही रकम सत्यापित नहीं/,/सुरक्षित और सहज|शिक्षक की मदद/],
+  ['hinglish','Class 6 ki fees ko lekar chinta hai',/Fees ki chinta/,/Exact fees verified nahi/,/safe aur comfortable|teacher support/],
+  ['en','I am worried about Class 6 fees',/concern about the fees/,/exact fee is unverified/i,/safe and comfortable|teacher support/i],
+ ]
+ for(const [lang,q,empathy,boundary,offTopic] of cases){
+  const r=turn(q,lang)
+  assert.equal(r.state.grade,'Class 6')
+  assert.equal(r.kind,'empathy')
+  assert.deepEqual(r.knowledge.map(k=>k.topic),['fees'])
+  assert.equal(r.knowledge[0].approval,'pending-approval')
+  assert.equal(r.action,null)
+  assert.match(r.reply,empathy)
+  assert.match(r.reply,boundary)
+  assert.doesNotMatch(r.reply,offTopic)
+ }
+})
+
+test('general child anxiety and genuinely mixed safety and fee concerns retain wellbeing advice',()=>{
+ const generic=turn('I am worried about my child','en')
+ assert.match(generic.reply,/safe and comfortable/)
+ const mixed=turn('मुझे अपने बच्चे की सुरक्षा और कक्षा 6 की फीस की चिंता है')
+ assert.deepEqual(mixed.knowledge.map(k=>k.topic),['safety','fees'])
+ assert.match(mixed.reply,/सुरक्षित और सहज/)
+ assert.match(mixed.reply,/फीस की सही रकम सत्यापित नहीं/)
+ assert.equal(mixed.action,null)
+})

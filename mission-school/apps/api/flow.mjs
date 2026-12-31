@@ -145,7 +145,7 @@ export function apply(db,op,b,now=Date.now()){
  }else if(op==='optout'){
  l.preferred_contact_channel='none';l.next_followup_at=null;l.optout_at=at;event(l,'Contact stopped')
  }else if(op==='book'){
- if(l.slot)return {slot:l.slot,existing:true}
+ if(l.slot)return {id:l.id,slot:l.slot,existing:true}
  ensure(slots(db,now).includes(b.slot),'Choose a free slot',409)
  l.slot=b.slot;l.next_action='Confirm attendance'
  if(l.preferred_contact_channel!=='none')l.next_followup_at=new Date(Math.max(now,Date.parse(b.slot)-86400000)).toISOString()
