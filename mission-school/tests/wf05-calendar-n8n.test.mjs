@@ -38,9 +38,12 @@ test('generated patch preserves ordinary WF05 response and pins all requests to 
  assert.throws(()=>createWf05CalendarPatch(source,{...config,pinnedCalendarId:'other-calendar-123@group.calendar.google.com'}),/Verified secondary/)
  const original={id:randomUUID(),slot:'example',existing:true}
  assert.deepEqual(run('Return internal booking',original),original)
- assert.ok(patch.operations.every(o=>['addNode','addConnection'].includes(o.type)))
+ assert.ok(patch.operations.every(o=>['addNode','addConnection','addNodeGroup'].includes(o.type)))
  assert.ok(patch.operations.some(o=>o.source==='QA Calendar?'&&o.sourceIndex===1&&o.target==='Return internal booking'))
- for(const n of ['Read existing QA event','Readback QA event','Write QA event'])assert.equal(node(n).credentials.googleCalendarOAuth2Api.id,config.credentialId)
+ for(const n of ['Read existing QA event','Readback QA event','Insert QA event','Patch QA event','Delete QA event'])assert.equal(node(n).credentials.googleCalendarOAuth2Api.id,config.credentialId)
+ for(const [name,method] of [['Insert QA event','POST'],['Patch QA event','PATCH'],['Delete QA event','DELETE']]){const p=node(name).parameters;assert.equal(p.method,method);assert.notEqual(typeof p.sendBody,'string');assert.notEqual(typeof p.sendHeaders,'string')}
+ assert.equal(node('Patch QA event').parameters.headerParameters.parameters[0].name,'If-Match')
+ assert.equal(node('Delete QA event').parameters.headerParameters.parameters[0].name,'If-Match')
  assert.match(node('Read existing QA event').parameters.url,/calendar\/v3\/calendars\/synthetic-calendar-229930%40group\.calendar\.google\.com\/events/)
  assert.doesNotMatch(JSON.stringify(patch),/https:\/\/www\.googleapis\.com\/calendar\/v3\/calendars\/primary/)
 })

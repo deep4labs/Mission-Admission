@@ -22,10 +22,14 @@ export function createWf05CalendarPatch(helperSource,{calendarId,pinnedCalendarI
  http('Read existing QA event',{method:'GET',url:eventUrl,options:readOptions},[1080,80]),
  code('Plan QA mutation',plan,[1340,80]),
  cond('Provider write?',"={{ $json.mutation }}",'write',[1600,80]),
- http('Write QA event',{method:'={{ $json.method }}',url:'={{ $json.url }}',sendHeaders:'={{ !!$json.etag }}',specifyHeaders:'json',jsonHeaders:"={{ JSON.stringify($json.etag ? {'If-Match':$json.etag} : {}) }}",sendBody:"={{ $json.method!=='DELETE' }}",specifyBody:'json',jsonBody:'={{ JSON.stringify($json.body || {}) }}',options:{timeout:60000,response:{response:{fullResponse:true,neverError:true,responseFormat:'autodetect'}}}},[1860,-64]),
- http('Readback QA event',{method:'GET',url:eventUrl,options:readOptions},[2120,80]),
- code('Verify QA event',verify,[2380,80])
+ cond('Provider insert?',"={{ $json.method }}",'POST',[1840,-64]),
+ cond('Provider patch?',"={{ $json.method }}",'PATCH',[2080,112]),
+ http('Insert QA event',{method:'POST',url:'={{ $json.url }}',sendBody:true,specifyBody:'json',jsonBody:'={{ JSON.stringify($json.body) }}',options:{timeout:60000,response:{response:{fullResponse:true,neverError:true,responseFormat:'autodetect'}}}},[2080,-180]),
+ http('Patch QA event',{method:'PATCH',url:'={{ $json.url }}',sendHeaders:true,headerParameters:{parameters:[{name:'If-Match',value:'={{ $json.etag }}'}]},sendBody:true,specifyBody:'json',jsonBody:'={{ JSON.stringify($json.body) }}',options:{timeout:60000,response:{response:{fullResponse:true,neverError:true,responseFormat:'autodetect'}}}},[2320,0]),
+ http('Delete QA event',{method:'DELETE',url:'={{ $json.url }}',sendHeaders:true,headerParameters:{parameters:[{name:'If-Match',value:'={{ $json.etag }}'}]},options:{timeout:60000,response:{response:{fullResponse:true,neverError:true,responseFormat:'autodetect'}}}},[2320,220]),
+ http('Readback QA event',{method:'GET',url:eventUrl,options:readOptions},[2600,80]),
+ code('Verify QA event',verify,[2840,80])
  ]
- const links=[['Visit booking','QA Calendar?',0],['QA Calendar?','Prepare QA Calendar',0],['QA Calendar?','Return internal booking',1],['Prepare QA Calendar','Read existing QA event',0],['Read existing QA event','Plan QA mutation',0],['Plan QA mutation','Provider write?',0],['Provider write?','Write QA event',0],['Provider write?','Readback QA event',1],['Write QA event','Readback QA event',0],['Readback QA event','Verify QA event',0]]
- return {nodes,operations:[...nodes.map(node=>({type:'addNode',node})),...links.map(([source,target,sourceIndex])=>({type:'addConnection',source,target,sourceIndex,targetIndex:0}))]}
+ const links=[['Visit booking','QA Calendar?',0],['QA Calendar?','Prepare QA Calendar',0],['QA Calendar?','Return internal booking',1],['Prepare QA Calendar','Read existing QA event',0],['Read existing QA event','Plan QA mutation',0],['Plan QA mutation','Provider write?',0],['Provider write?','Provider insert?',0],['Provider write?','Readback QA event',1],['Provider insert?','Insert QA event',0],['Provider insert?','Provider patch?',1],['Provider patch?','Patch QA event',0],['Provider patch?','Delete QA event',1],['Insert QA event','Readback QA event',0],['Patch QA event','Readback QA event',0],['Delete QA event','Readback QA event',0],['Readback QA event','Verify QA event',0]]
+ return {nodes,operations:[...nodes.map(node=>({type:'addNode',node})),...links.map(([source,target,sourceIndex])=>({type:'addConnection',source,target,sourceIndex,targetIndex:0})),{type:'addNodeGroup',groupName:'QA Calendar reconciliation',description:'Pinned private Calendar; manual isolated staging only.',nodeNames:nodes.filter(n=>!['QA Calendar?','Return internal booking'].includes(n.name)).map(n=>n.name)}]}
 }
