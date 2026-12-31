@@ -248,7 +248,7 @@ export function build(env=process.env,dependencies={}){
  }
  ensure(uuid(b.request_id),'Request ID required')
  const owner=b.session_id||'staff',digest=hash(JSON.stringify([op,b])).toString('hex')
- const outcome=await change(partition,['schedule-followup','resolve-complaint'].includes(op)?'update':op,next=>{
+ const outcome=await change(partition,op==='qa-visit'?'book':['schedule-followup','resolve-complaint'].includes(op)?'update':op,next=>{
   const old=next.requests.find(x=>x.owner===owner&&x.key===b.request_id)
   if(old){
    ensure(old.digest===digest,'Request ID reused',409)
