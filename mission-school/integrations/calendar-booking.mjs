@@ -82,3 +82,74 @@ export async function eraseCalendarEvent(provider,booking){
  }catch(e){if(absent(e))return {absent:true};throw e}
  fail('Exact Calendar event deletion unconfirmed')
 }
+
+
+// QA lifecycle events keep one provider event ID for a generation, even when
+// the authoritative visit slot changes. A new booking after cancellation gets
+// a fresh generation; a cancelled Google event ID is never recycled.
+export function prepareCalendarLifecycle(request,confirmed,config){
+ const q=confirmed?.qaVisit
+ if(!uuid(q?.generation)||!Number.isInteger(q?.revision)||q.revision<1||
+    q.action!==request?.qa_visit_action||!['book','reschedule','cancel'].includes(q.action)||
+    confirmed.id!==request.id||!uuid(request.id)||!uuid(request.session_id)||!uuid(request.request_id))
+  fail('Unconfirmed QA visit lifecycle')
+ if(q.action==='book'){
+  if(!slot(q.slot)||q.previousSlot!==null||!sameTime(q.slot,confirmed.slot)||!sameTime(request.slot,q.slot))fail('Unconfirmed QA booking')
+ }else{
+  if(!slot(q.previousSlot)||!sameTime(request.expected_slot,q.previousSlot)||
+    (q.action==='cancel'?(q.slot!==null||confirmed.slot!==null||Object.hasOwn(request,'slot')):
+       (!slot(q.slot)||!sameTime(q.slot,confirmed.slot)||!sameTime(q.slot,request.slot)||sameTime(q.slot,q.previousSlot))))
+   fail('Unconfirmed QA visit transition')
+ }
+ // Reuse the pinned target verification and security-only event body.
+ const mapped=date=>prepareCalendarBooking({...request,slot:date},{id:confirmed.id,slot:date},config)
+ const id='aarohiq'+createHash('sha256').update('synthetic-staging-wf05-lifecycle:'+confirmed.id.toLowerCase()+':'+q.generation.toLowerCase()).digest('hex')
+ const exact=date=>{
+  const b=mapped(date); b.eventId=id;b.body.id=id;b.body.extendedProperties.private.aarohiQaBooking=id;return b
+ }
+ return {action:q.action,eventId:id,revision:q.revision,desired:q.slot===null?null:exact(q.slot),previous:q.previousSlot===null?null:exact(q.previousSlot)}
+}
+const verified=(b,e)=>{try{verifyCalendarEvent(b,e);return true}catch{return false}}
+const exactEtag=e=>typeof e?.etag==='string'&&e.etag.length>0&&e.etag.length<=512
+
+// The provider contract uses a pinned calendar; mutable operations must send
+// If-Match from independently verified readback, and never patch/delete a
+// mismatched event. A response alone is not success.
+export async function applyCalendarLifecycle(provider,transition,{wait=attempt=>new Promise(resolve=>setTimeout(resolve,500*2**attempt))}={}){
+ if(transition.action==='book')return ensureCalendarEvent(provider,transition.desired,{wait})
+ const before=transition.previous,after=transition.desired
+ if(!before||!['reschedule','cancel'].includes(transition.action)||
+    (transition.action==='reschedule'&&(!after||after.eventId!==before.eventId||after.calendarId!==before.calendarId))||
+    (transition.action==='cancel'&&after!==null))fail('Unconfirmed QA visit transition')
+ for(let attempt=0;attempt<3;attempt++){
+  let event
+  try{event=await provider.get(before.calendarId,before.eventId)}
+  catch(e){
+   if(absent(e)&&transition.action==='cancel')return {eventId:before.eventId,absent:true}
+   if(transient(e)&&attempt<2){await wait(attempt);continue}throw e
+  }
+  if(transition.action==='cancel'&&event?.id===before.eventId&&event.status==='cancelled')return {eventId:before.eventId,absent:true}
+  if(after&&verified(after,event))return {eventId:after.eventId,existing:true}
+  verifyCalendarEvent(before,event)
+  if(!exactEtag(event))fail('Calendar conditional mutation unavailable')
+  try{
+   if(after){const {id,...patch}=after.body;await provider.patch(before.calendarId,before.eventId,patch,{sendUpdates:'none',ifMatch:event.etag})}
+   else await provider.remove(before.calendarId,before.eventId,{sendUpdates:'none',ifMatch:event.etag})
+  }catch(e){
+   // Precondition failure, lost response or transient provider error: read
+   // back again. A changed unrelated event will fail the exact guard.
+   if(!(e?.status===412||transient(e)||absent(e)))throw e
+  }
+  try{
+   const readback=await provider.get(before.calendarId,before.eventId)
+   if(after&&verified(after,readback))return {eventId:after.eventId,existing:false}
+   if(!after&&readback?.id===before.eventId&&readback.status==='cancelled')return {eventId:before.eventId,absent:true}
+   if(!verified(before,readback))fail('Calendar event conflict or unconfirmed event readback')
+  }catch(e){
+   if(!after&&absent(e))return {eventId:before.eventId,absent:true}
+   if(!(absent(e)||transient(e)))throw e
+  }
+  if(attempt<2)await wait(attempt)
+ }
+ fail('QA Calendar lifecycle mutation unconfirmed')
+}

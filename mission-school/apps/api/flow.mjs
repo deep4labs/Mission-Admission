@@ -150,6 +150,42 @@ export function apply(db,op,b,now=Date.now()){
  l.slot=b.slot;l.next_action='Confirm attendance'
  if(l.preferred_contact_channel!=='none')l.next_followup_at=new Date(Math.max(now,Date.parse(b.slot)-86400000)).toISOString()
  event(l,'Visit reserved in demo calendar')
+ }else if(op==='qa-visit'){
+ // Only the isolated WF05 route can dispatch this operation. It is not a
+ // general booking change API; never act on a real/contact-enabled enquiry.
+ ensure(l.preferred_contact_channel==='none'&&l.consent_flag,'QA no-contact enquiry required',403)
+ const action=b.qa_visit_action,prior=l.qa_visit
+ ensure(['book','reschedule','cancel'].includes(action),'Invalid QA visit action')
+ if(action==='cancel')ensure(!Object.hasOwn(b,'slot'),'Cancellation must not supply a new slot')
+ const duplicate=()=>({id:l.id,slot:l.slot??null,qaVisit:structuredClone(prior),existing:true})
+ if(action==='book'){
+  if(l.slot){
+   ensure(prior?.action==='book'&&prior.slot===l.slot&&b.slot===l.slot,'QA visit already reserved',409)
+   return duplicate()
+  }
+  ensure(!b.expected_slot&&slots(db,now).includes(b.slot),'Choose a free slot',409)
+  l.slot=b.slot
+  l.qa_visit={action,generation:crypto.randomUUID(),revision:1,slot:l.slot,previousSlot:null}
+ }else{
+  ensure(prior&&typeof b.expected_slot==='string','Exact QA visit required',409)
+  // A fresh retry of the last transition is harmless, but an older slot
+  // cannot reschedule/cancel a newer booking.
+  if(prior.action===action&&prior.previousSlot===b.expected_slot&&
+    (action==='cancel'?l.slot==null:b.slot===l.slot))return duplicate()
+  ensure(l.slot&&prior.slot===l.slot&&b.expected_slot===l.slot,'QA visit changed',409)
+  const previousSlot=l.slot
+  if(action==='reschedule'){
+   ensure(b.slot!==previousSlot&&slots(db,now).includes(b.slot),'Choose a free slot',409)
+   l.slot=b.slot
+  }else{
+   l.slot=null
+  }
+  l.qa_visit={action,generation:prior.generation,revision:prior.revision+1,slot:l.slot,previousSlot}
+ }
+ l.next_followup_at=null
+ l.next_action=action==='cancel'?'Review enquiry':'Confirm attendance'
+ event(l,'QA visit '+action);sync(l)
+ return {id:l.id,slot:l.slot,qaVisit:structuredClone(l.qa_visit),existing:false}
  }else if(op==='handoff'){
  ensure(['Anita','Ravi'].includes(b.owner))
  if(l.assigned_counsellor===b.owner)return {id:l.id}

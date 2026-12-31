@@ -147,7 +147,7 @@ export function build(env=process.env,dependencies={}){
  const legacyAction=url==='/api/staging/legacy/erase'?'erase':url==='/api/staging/legacy/readback'?'readback':null
  const testAction=legacyAction||(url==='/api/staging/automation/erase'?'erase':url==='/api/staging/automation/readback'?'readback':null)
  const automation=!!job||!!testAction
- const op=job?jobs[Number(job[1])]:url.slice(5)
+ let op=job?jobs[Number(job[1])]:url.slice(5)
  ensure(automation||op.startsWith('knowledge/')||['live/start','chat','intake','update','optout','erase','handoff','book','request-escalation','telemetry',...staff].includes(op),'Unknown route',404)
  const knowledgeOp=!job&&['knowledge/list','knowledge/history','knowledge/edit','knowledge/approve','knowledge/disable'].includes(op)
  const privileged=automation||staff.includes(op)||knowledgeOp
@@ -166,6 +166,10 @@ export function build(env=process.env,dependencies={}){
   else ensure(!testAction&&!Object.hasOwn(b,'test_run_id')&&!Object.hasOwn(b,'test_drop_response'),'Isolated automation tests disabled',403)
  }else ensure(!Object.hasOwn(b,'test_run_id')&&!Object.hasOwn(b,'test_drop_response'),'Test input not allowed',403)
  const isolated=automation&&!!testPartition
+ if(Object.hasOwn(b,'qa_visit_action')){
+  ensure(isolated&&job?.[1]==='05'&&['book','reschedule','cancel'].includes(b.qa_visit_action),'QA visit lifecycle disabled',403)
+  op='qa-visit'
+ }
  if(isolated){
   ensure(b.allowAI!==true,'External AI disabled for isolated tests',403)
   if(Object.hasOwn(b,'test_drop_response'))ensure(job&&op==='intake'&&b.test_drop_response===true,'Invalid test fault',400)
@@ -209,7 +213,7 @@ export function build(env=process.env,dependencies={}){
   const pendingDeletes=((await read(targetPartition)).outbox||[]).filter(j=>j.id===b.id&&j.remove).length
   return out({...outcome.result,pendingDeletes},pendingDeletes?202:200)
  }
- if(!privileged||['intake','call','optout','book','handoff','request-escalation','telemetry'].includes(op))ensure(uuid(b.session_id),'Session required')
+ if(!privileged||['intake','call','optout','book','qa-visit','handoff','request-escalation','telemetry'].includes(op))ensure(uuid(b.session_id),'Session required')
  else delete b.session_id
  if(op==='live/start')return out(await live.start(b,scope))
  const partition=job?(testPartition||'automation'):scope
@@ -246,7 +250,14 @@ export function build(env=process.env,dependencies={}){
  const owner=b.session_id||'staff',digest=hash(JSON.stringify([op,b])).toString('hex')
  const outcome=await change(partition,['schedule-followup','resolve-complaint'].includes(op)?'update':op,next=>{
   const old=next.requests.find(x=>x.owner===owner&&x.key===b.request_id)
-  if(old){ensure(old.digest===digest,'Request ID reused',409);return {result:old.result}}
+  if(old){
+   ensure(old.digest===digest,'Request ID reused',409)
+   if(op==='qa-visit'){
+    const current=next.leads.find(l=>l.id===b.id&&l.session_id===b.session_id)?.qa_visit
+    ensure(current&&current.generation===old.result.qaVisit?.generation&&current.revision===old.result.qaVisit?.revision,'QA visit changed',409)
+   }
+   return {result:old.result}
+  }
   const result=mutate(next,op==='assign'?'handoff':op==='simulate'?'due':op,b,providers,op==='simulate'?now+25*3600000:now)
   if(op!=='erase')next.requests=[...next.requests.slice(-999),{key:b.request_id,digest,owner,result,id:result.id}]
   return {write:true,result,drain:next.outbox.length>0}

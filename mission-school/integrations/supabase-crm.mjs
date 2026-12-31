@@ -102,6 +102,7 @@ export function schoolStore(sql,school,environment,expectedRole){
       where school=${school} and lead=${l.id} and purpose in ('email','phone') and revoked_at is null`
      if(l.slot)await tx`insert into mission.appointments(school,lead,slot)
       values(${school},${l.id},${l.slot}) on conflict(lead) do update set slot=excluded.slot`
+     else if(l.qa_visit?.action==='cancel'&&l.qa_visit.slot===null)await tx`delete from mission.appointments where school=${school} and lead=${l.id}`
     }
     await tx`delete from mission.retry_jobs where school=${school} and scope=${scope}`
     for(const j of outbox)await tx`insert into mission.retry_jobs

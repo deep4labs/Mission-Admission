@@ -141,6 +141,7 @@ test('HTTP staging uses PostgreSQL for intake and report',async t=>{
  }
  await call('intake',{consent:false},403)
  const lead=await call('intake')
+ await call('book',{id:lead.id,slot:'bad',qa_visit_action:'book'},403)
  await call('book',{id:crypto.randomUUID(),slot:'bad'},404)
  assert.equal((await call('intake')).id,lead.id)
  assert.equal((await call('report')).storage,'PostgreSQL')
@@ -163,6 +164,8 @@ test('authenticated WF01 replay matches exactly one independent PostgreSQL autom
  const payload={...fixture,session_id:randomUUID(),request_id:randomUUID(),channel:'none'}
  const call=async()=>{const res=await fetch(base+'/api/wf/01',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(payload)});assert.equal(res.status,200);return res.json()}
  const lead=await call()
+ const forbidden=await fetch(base+'/api/wf/05',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({id:lead.id,session_id:payload.session_id,request_id:randomUUID(),qa_visit_action:'book',slot:'bad'})})
+ assert.equal(forbidden.status,403)
  assert.equal(lead.duplicate,false)
  assert.deepEqual(await call(),lead)
  const rows=await readAutomationLead(A,schoolA,lead.id)
@@ -277,6 +280,35 @@ test('isolated WF01–WF10 run: real PostgreSQL, transport reset, scoped exact e
  assert.ok((await wf('07')).count>=1)
  assert.equal(sheet.filter(r=>r[1]==='demo-'+other.id).length,1)
  assert.equal((await wf('08')).leads.length,2)
+ // QA lifecycle is isolated, no-contact, exact-session and idempotent.
+ const qa={id:other.id,session_id:missed.session_id}
+ const [oldSlot,newSlot]=(await (await fetch(base+'/api/options')).json()).slots
+ const first={...qa,qa_visit_action:'book',slot:oldSlot,request_id:randomUUID(),test_run_id:run}
+ const b0=await call('wf/05',first)
+ assert.equal(b0.qaVisit.revision,1)
+ assert.deepEqual(await call('wf/05',first),b0)
+ assert.equal((await wf('05',{...first,request_id:randomUUID()})).existing,true)
+ await wf('05',{...qa,session_id:randomUUID(),qa_visit_action:'reschedule',expected_slot:oldSlot,slot:newSlot},404)
+ await wf('04',{...qa,qa_visit_action:'cancel',expected_slot:oldSlot},403)
+ const move={...qa,qa_visit_action:'reschedule',expected_slot:oldSlot,slot:newSlot,request_id:randomUUID(),test_run_id:run}
+ const b1=await call('wf/05',move)
+ assert.equal(b1.qaVisit.generation,b0.qaVisit.generation)
+ assert.equal(b1.qaVisit.revision,2)
+ assert.deepEqual(await call('wf/05',move),b1)
+ await call('wf/05',first,409)
+ assert.equal((await a`select slot from mission.appointments where lead=${other.id}`)[0].slot.toISOString(),new Date(newSlot).toISOString())
+ const cancel={...qa,qa_visit_action:'cancel',expected_slot:newSlot,request_id:randomUUID(),test_run_id:run}
+ const b2=await call('wf/05',cancel)
+ assert.equal(b2.slot,null)
+ assert.equal(b2.qaVisit.revision,3)
+ assert.deepEqual(await call('wf/05',cancel),b2)
+ assert.equal((await a`select lead from mission.appointments where lead=${other.id}`).length,0)
+ await call('wf/05',move,409)
+ const b3=await wf('05',{...qa,qa_visit_action:'book',slot:oldSlot})
+ assert.notEqual(b3.qaVisit.generation,b0.qaVisit.generation)
+ await call('wf/05',cancel,409)
+ await wf('05',{...qa,qa_visit_action:'cancel',expected_slot:oldSlot})
+ assert.equal((await a`select lead from mission.appointments where lead=${other.id}`).length,0)
  await wf('09',{id:lead.id,session_id:intake.session_id})
  assert.equal((await wf('10')).count,0)
  const erase=(body,status=200)=>call('staging/automation/erase',{...body,confirm:'erase-synthetic-test-lead'},status)
