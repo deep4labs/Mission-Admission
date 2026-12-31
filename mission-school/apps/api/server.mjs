@@ -37,7 +37,10 @@ export function build(env=process.env,dependencies={}){
  const clients=dependencies.crmClients||mirrors(env),providers=Object.keys(clients)
  // One explicitly configured, disposable run; normal automation must not
  // accidentally receive test requests while this isolation gate is enabled.
- const run=env.STAGING_AUTOMATION_TEST_RUN
+ // Explicit staging-only off switch for hosts without a delete-variable API.
+ // Any other non-UUID value still fails closed; no test endpoints become available.
+ const configuredRun=env.STAGING_AUTOMATION_TEST_RUN
+ const run=env.APP_ENV==='staging'&&configuredRun==='disabled'?undefined:configuredRun
  if(run!==undefined&&!(env.APP_ENV==='staging'&&pg&&uuid(run)&&providers.includes('sheets')))
   throw Error('Isolated automation tests require staging PostgreSQL, Sheets and a run UUID')
  const testPartition=run===undefined?null:'automation-test:'+run

@@ -377,3 +377,23 @@ test('legacy cleanup is opt-in, exact-pair, synthetic-only and preserves other a
  await assert.rejects(A.transaction(scope,async io=>{const state=await io.read();mutate(state,'intake',payload,[]);await io.save(state,'intake')}),{code:409})
  await assert.rejects(A.transaction(scope,async io=>{const state=await io.read();mutate(state,'intake',{...payload,request_id:randomUUID()},[]);await io.save(state,'intake')}),{code:409})
 })
+
+
+test('explicit staging-only disabled gate rejects isolated operations while regular automation survives',async t=>{
+ const token=randomUUID(),run=randomUUID()
+ const db=schoolStore(connection('mission_a'),schoolA,'staging','mission_a')
+ const env={APP_ENV:'staging',AUTOMATION_TOKEN:token,STAGING_AUTOMATION_TEST_RUN:'disabled',SUPABASE_SCHOOL_ID:schoolA}
+ const deps={database:db,crmClients:{sheets:async()=>{}}}
+ assert.throws(()=>build({...env,STAGING_AUTOMATION_TEST_RUN:'typo'},deps),/Isolated automation tests require/)
+ const server=build(env,deps)
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+ t.after(()=>new Promise(resolve=>server.close(resolve)))
+ const base='http://127.0.0.1:'+server.address().port+'/api/'
+ const headers={Authorization:'Bearer '+token,'Content-Type':'application/json'}
+ const exact={test_run_id:run,id:randomUUID(),session_id:randomUUID()}
+ async function status(path,body,expected){const r=await fetch(base+path,{method:'POST',headers,body:JSON.stringify(body)});assert.equal(r.status,expected,path);await r.text()}
+ await status('staging/automation/readback',exact,403)
+ await status('staging/automation/erase',{...exact,confirm:'erase-synthetic-test-lead'},403)
+ await status('wf/05',{...exact,request_id:randomUUID(),qa_visit_action:'book'},403)
+ await status('wf/08',{request_id:randomUUID()},200)
+})
