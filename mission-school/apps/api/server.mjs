@@ -115,8 +115,8 @@ export function build(env=process.env,dependencies={}){
   res.setHeader('Content-Type','image/png')
   return res.end(readFileSync(new URL('../web/aarohi.png',import.meta.url)))
  }
- if(['GET','HEAD'].includes(req.method)&&['/','/staff','/locale.js','/app.js','/style.css','/roi.js','/performance.js','/analytics-core.mjs','/live.js'].includes(url)){
- res.setHeader('Content-Type',({'/':'text/html','/staff':'text/html','/locale.js':'text/javascript','/app.js':'text/javascript','/roi.js':'text/javascript','/performance.js':'text/javascript','/analytics-core.mjs':'text/javascript','/live.js':'text/javascript','/style.css':'text/css'})[url]+'; charset=utf-8')
+ if(['GET','HEAD'].includes(req.method)&&['/','/staff','/locale.js','/app.js','/style.css','/roi.js','/performance.js','/analytics-core.mjs','/live.js','/visit-dialogue.js'].includes(url)){
+ res.setHeader('Content-Type',({'/':'text/html','/staff':'text/html','/locale.js':'text/javascript','/app.js':'text/javascript','/roi.js':'text/javascript','/performance.js':'text/javascript','/analytics-core.mjs':'text/javascript','/live.js':'text/javascript','/visit-dialogue.js':'text/javascript','/style.css':'text/css'})[url]+'; charset=utf-8')
  if(req.method==='HEAD')return res.end()
  if(url==='/'||url==='/staff'){
   const template=readFileSync(new URL('../web/index.html',import.meta.url),'utf8')
@@ -151,7 +151,7 @@ export function build(env=process.env,dependencies={}){
  const testAction=legacyAction||(url==='/api/staging/automation/erase'?'erase':url==='/api/staging/automation/readback'?'readback':null)
  const automation=!!job||!!testAction
  let op=job?jobs[Number(job[1])]:url.slice(5)
- ensure(automation||op.startsWith('knowledge/')||['live/start','chat','intake','update','optout','erase','handoff','book','request-escalation','telemetry',...staff].includes(op),'Unknown route',404)
+ ensure(automation||op.startsWith('knowledge/')||['live/start','chat','visit-status','visit-confirm','intake','update','optout','erase','handoff','book','request-escalation','telemetry',...staff].includes(op),'Unknown route',404)
  const knowledgeOp=!job&&['knowledge/list','knowledge/history','knowledge/edit','knowledge/approve','knowledge/disable'].includes(op)
  const privileged=automation||staff.includes(op)||knowledgeOp
  if(store&&!automation)ensure(scope,'Refresh to initialise your demo',401)
@@ -220,6 +220,15 @@ export function build(env=process.env,dependencies={}){
  else delete b.session_id
  if(op==='live/start')return out(await live.start(b,scope))
  const partition=job?(testPartition||'automation'):scope
+ if(op==='visit-status'){
+  const current=await read(partition),lead=current.leads.find(l=>l.session_id===b.session_id)
+  return out({booking:lead?{id:lead.id,slot:lead.slot||null,parent:lead.parent_name,grade:lead.grade_interest,session:lead.academic_session,pendingSync:(current.outbox||[]).some(j=>j.id===lead.id)}:null})
+ }
+ if(op==='visit-confirm'){
+  ensure(b.consent===true,'Explicit fictional storage consent is required',403)
+  ensure(families.includes(b.parent)&&grades.includes(b.grade)&&sessions.includes(b.session)&&languages.includes(b.language)&&typeof b.slot==='string'&&b.slot.length<=40,'Choose a sample family, class, academic session and available date/time')
+  ensure(Object.keys(b).every(k=>['session_id','request_id','consent','parent','grade','session','language','slot'].includes(k)),'Unexpected booking data')
+ }
  if(op==='telemetry'){
   ensure(['voice_recognition_failure','guardian_marked_misunderstood','human_escalation_request'].includes(b.signal),'Unknown analytics signal',400)
   metrics.recordSignal(scope,hash(b.session_id).toString('hex'),b.signal)
@@ -251,7 +260,7 @@ export function build(env=process.env,dependencies={}){
  }
  ensure(uuid(b.request_id),'Request ID required')
  const owner=b.session_id||'staff',digest=hash(JSON.stringify([op,b])).toString('hex')
- const outcome=await change(partition,op==='qa-visit'?'book':['schedule-followup','resolve-complaint'].includes(op)?'update':op,next=>{
+ const outcome=await change(partition,['qa-visit','visit-confirm'].includes(op)?'book':['schedule-followup','resolve-complaint'].includes(op)?'update':op,next=>{
   const old=next.requests.find(x=>x.owner===owner&&x.key===b.request_id)
   if(old){
    ensure(old.digest===digest,'Request ID reused',409)
@@ -261,7 +270,20 @@ export function build(env=process.env,dependencies={}){
    }
    return {result:old.result}
   }
-  const result=mutate(next,op==='assign'?'handoff':op==='simulate'?'due':op,b,providers,op==='simulate'?now+25*3600000:now)
+  let result
+  if(op==='visit-confirm'){
+   const existing=next.leads.find(l=>l.session_id===b.session_id)
+   if(existing){
+    ensure(existing.slot,'Existing enquiry; use its form or start a new fictional family.',409)
+    return {result:{id:existing.id,slot:existing.slot,existing:true,parent:existing.parent_name,grade:existing.grade_interest,session:existing.academic_session}}
+   }
+   // Both existing authoritative operations execute under one DB transaction.
+   // If the requested slot conflicts (including database uniqueness), neither
+   // the enquiry nor the booking commits, and the mirror outbox never runs.
+   const saved=mutate(next,'intake',{session_id:b.session_id,request_id:b.request_id,consent:true,parent:b.parent,grade:b.grade,session:b.session,language:b.language,intent:'visit',channel:'none',student:false},providers,now)
+   const booked=mutate(next,'book',{session_id:b.session_id,request_id:b.request_id,id:saved.id,slot:b.slot},providers,now)
+   result={id:saved.id,slot:booked.slot,existing:booked.existing===true,parent:b.parent,grade:b.grade,session:b.session}
+  }else result=mutate(next,op==='assign'?'handoff':op==='simulate'?'due':op,b,providers,op==='simulate'?now+25*3600000:now)
   if(op!=='erase')next.requests=[...next.requests.slice(-999),{key:b.request_id,digest,owner,result,id:result.id}]
   return {write:true,result,drain:next.outbox.length>0}
  })
@@ -278,6 +300,10 @@ export function build(env=process.env,dependencies={}){
    })
   }
   if(op==='erase'||op==='retention')result.pendingDeletes=(await read(partition)).outbox?.filter(j=>j.remove).length||0
+ }
+ if(op==='visit-confirm'){
+  const current=await read(partition)
+  result.pendingSync=(current.outbox||[]).some(j=>j.id===result.id)
  }
  // Controlled ambiguous transport outcome: the isolated WF01 write and
  // delivery have committed, but the first response is deliberately lost.
