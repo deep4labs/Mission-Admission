@@ -219,6 +219,9 @@ if(dialog&&typeof dialog.showModal==='function'){
  el('livePlay').onclick=()=>audio.play().then(()=>{el('livePlay').hidden=true}).catch(()=>status('Tap Enable voice playback to hear Aarohi.'))
  el('liveClose').onclick=()=>{release();dialog.close()}
  el('liveFallback').onclick=()=>{release();dialog.close();textChat?.click()}
+ // Always-visible manual booking: no microphone, provider request or pilot code.
+ const manualVisit=el('liveManualVisit')
+ if(manualVisit)manualVisit.onclick=()=>{release();dialog.close();void window.aarohiReviewLiveVisit?.({intent:'visit'})}
  visitReview.onclick=()=>{
   if(!active||!consent.checked||!pendingVisit||typeof window.aarohiReviewLiveVisit!=='function')return
   const draft=pendingVisit
