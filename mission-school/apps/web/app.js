@@ -19,6 +19,7 @@ async function api(op,data){
  if(!response.ok)throw Object.assign(Error(result.error),{status:response.status})
  return result
 }
+const visitDialogue=typeof window!=='undefined'&&window.aarohiCreateVisitDialogue?.(api,sessionStorage,()=>sid,()=>$('language').value,uuid)
 function task(fn){return async e=>{
  e?.preventDefault();$('notice').textContent=''
  try{await fn()}catch(err){$('notice').textContent=L(err.message)}
@@ -218,6 +219,17 @@ async function send(text,mode='text'){
  const before=sid,version=voiceVersion,chat=chatVersion
  if(!options)await times()
  const history=[...turns,{role:'user',text}].slice(-20)
+ // The booking dialogue is independent of Gemini and does not use model output
+ // as consent. The server alone confirms the synthetic booking transaction.
+ const bookingReply=mode==='text'&&visitDialogue?await visitDialogue.handle(text):null
+ if(bookingReply){
+  if(before!==sid||chat!==chatVersion)return
+  if(bookingReply.omit)history[history.length-1]={role:'user',text:'[Private demo input omitted]'}
+  if(bookingReply.id)id=sessionStorage.lead=bookingReply.id
+  turns=[...history,{role:'model',text:bookingReply.reply,engine:'Aarohi booking'}];render()
+  pendingAction=null;$('chatAction').hidden=true;$('question').value='';lastSpoken=bookingReply.reply
+  return
+ }
  const requestedAt=clock()
  const d=await api('chat',{history,state:conversationState,language:$('language').value,mode,allowAI:$('ai').checked,syntheticAdult:$('syntheticAdult').checked})
  if(before!==sid||chat!==chatVersion)return
@@ -286,7 +298,7 @@ $('mic').onclick=task(()=>listen(false))
 if($('probeListen'))$('probeListen').onclick=task(()=>listen(true))
 if($('probeSpeak'))$('probeSpeak').onclick=()=>{if(!busy){$('voiceProbeStatus').textContent='Playing sample if speech synthesis is available; assess clarity manually.';speak($('language').value==='en'?'Hello! I’m Aarohi. Class five fees and school transport.':$('language').value==='hinglish'?'Namaste! Main Aarohi hoon. Class five ki fees aur bus ki jaankari.':'नमस्ते! कक्षा पाँच की फीस और बस की जानकारी। मैं आरोही, स्कूल की ए आई रिसेप्शनिस्ट हूँ।')}}
 
-$('clear').onclick=()=>{chatVersion++;turns=[];conversationState={};lastSpoken='';voiceFailures=0;pendingAction=null;$('chatAction').hidden=true;$('memory').checked=false;$('ai').checked=false;$('syntheticAdult').checked=false;render();$('stop').click()}
+$('clear').onclick=()=>{visitDialogue?.reset();chatVersion++;turns=[];conversationState={};lastSpoken='';voiceFailures=0;pendingAction=null;$('chatAction').hidden=true;$('memory').checked=false;$('ai').checked=false;$('syntheticAdult').checked=false;render();$('stop').click()}
 $('intent').onchange=()=>{$('times').hidden=$('intent').value!=='visit';$('complaintFields').hidden=$('intent').value!=='complaint'}
 $('escalationType').onchange=()=>{const selected=$('escalationType').value;$('callbackFields').hidden=selected!=='callback';$('escalationConsentWrap').hidden=!selected;$('escalationConsent').checked=false}
 $('lead').onsubmit=task(async()=>{
@@ -578,6 +590,13 @@ if (document.getElementById('stitchWelcome') && document.getElementById('recepti
  }
  $('welcomeTalk').onclick=()=>openConversation(true);
  $('welcomeChat').onclick=()=>openConversation(false);
+ if(typeof window!=='undefined')window.aarohiContinueVisitInChat=draft=>{
+  if(!draft||draft.intent!=='visit')return
+  openConversation(false)
+  const safeGrades=['Nursery','KG',...Array.from({length:8},(_,i)=>'Class '+(i+1))],safeYears=['2027–28','2028–29']
+  const text='Book a school visit'+(safeGrades.includes(draft.grade)?' for '+draft.grade:'')+(safeYears.includes(draft.session)?' '+draft.session:'')
+  void send(text,'text')
+ };
  $('welcomeEnquiry').onclick=()=>booking('enquiry');
  $('welcomeVisit').onclick=()=>booking('visit');
  $('welcomeBack').onclick=()=>{$('stop').click();openWelcome();};
