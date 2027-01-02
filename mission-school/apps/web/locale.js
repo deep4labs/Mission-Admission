@@ -1,6 +1,7 @@
 // Parent-facing UI translations. The school's name and language names are stable.
 (() => {
  const entries = [
+ ['Booking does not need a pilot code or microphone. Choose a fictional family and time, then confirm.','स्कूल विज़िट बुक करने के लिए डेमो कोड या माइक की जरूरत नहीं है। काल्पनिक परिवार और समय चुनकर पुष्टि करें।','Visit book karne ke liye demo code ya mic ki zarurat nahi. Fictional family aur time choose karke confirm karein.'],
  ['Visit request heard. Nothing is booked yet.','विज़िट का अनुरोध समझ आया। अभी बुकिंग नहीं हुई है।','Visit ki request samajh aayi. Abhi booking nahi hui hai.'],
  ['Review visit request','विज़िट का अनुरोध देखें','Visit request review karein'],
  ['Choose an available visit time.','उपलब्ध विज़िट समय चुनें।','Available visit time chunein.'],
