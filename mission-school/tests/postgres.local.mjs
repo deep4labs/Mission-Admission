@@ -397,3 +397,41 @@ test('explicit staging-only disabled gate rejects isolated operations while regu
  await status('wf/05',{...exact,request_id:randomUUID(),qa_visit_action:'book'},403)
  await status('wf/08',{request_id:randomUUID()},200)
 })
+
+
+test('conversation confirmation is atomic across isolated PostgreSQL workspaces; no lost-slot intake or duplicate',async()=>{
+ const db=schoolStore(connection('mission_a'),schoolA,'staging')
+ const token=randomUUID(),server=build({APP_ENV:'test',ADMIN_TOKEN:token},{database:db})
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+server.address().port
+ const init=async()=>{const r=await fetch(origin+'/api/options');assert.equal(r.status,200);return {cookie:r.headers.get('set-cookie').split(';')[0],slots:(await r.json()).slots,sid:randomUUID()}}
+ const call=async(w,op,data={})=>{const r=await fetch(origin+'/api/'+op,{method:'POST',headers:{'Content-Type':'application/json',Cookie:w.cookie},body:JSON.stringify({session_id:w.sid,request_id:randomUUID(),...data})});return {status:r.status,result:await r.json()}}
+ let w1,w2,success
+ try{
+  w1=await init();w2=await init()
+  const slot=w1.slots.find(x=>w2.slots.includes(x));assert.ok(slot)
+  const f={parent:'Tara Demo',grade:'Class 7',session:'2027–28',language:'hi',slot,consent:true}
+  assert.equal((await call(w1,'visit-status')).result.booking,null)
+  assert.equal((await call(w1,'visit-confirm',{...f,consent:false})).status,403)
+  const outcomes=await Promise.all([call(w1,'visit-confirm',f),call(w2,'visit-confirm',f)])
+  assert.deepEqual(outcomes.map(r=>r.status).sort(),[200,409])
+  success=outcomes[0].status===200?w1:w2
+  const loser=success===w1?w2:w1
+  const confirmed=(await call(success,'visit-status')).result.booking
+  assert.equal(confirmed.slot,slot)
+  assert.equal((await call(loser,'visit-status')).result.booking,null)
+  const row=await root`select channel,grade_interest from mission.enquiries where id=${confirmed.id}`
+  assert.deepEqual(row.map(r=>[r.channel,r.grade_interest]),[['none','Class 7']])
+  assert.equal((await root`select lead from mission.appointments where lead=${confirmed.id}`).length,1)
+  const lostRows=await root`select id from mission.enquiries where session_id=${loser.sid}`
+  assert.equal(lostRows.length,0)
+  const repeated=await call(success,'visit-confirm',{...f,slot:w1.slots.at(-1)})
+  assert.equal(repeated.result.id,confirmed.id);assert.equal(repeated.result.existing,true);assert.equal(repeated.result.slot,slot)
+  assert.equal((await call({...loser,sid:success.sid},'visit-status')).result.booking,null)
+ }finally{
+  for(const w of [w1,w2].filter(Boolean)){
+   const current=(await call(w,'visit-status')).result.booking
+   if(current){assert.equal((await call(w,'erase',{id:current.id})).result.removed,1);assert.equal((await root`select id from mission.enquiries where id=${current.id}`).length,0);assert.equal((await root`select lead from mission.appointments where lead=${current.id}`).length,0)}
+  }
+  await new Promise(r=>server.close(r))
+ }
+})
