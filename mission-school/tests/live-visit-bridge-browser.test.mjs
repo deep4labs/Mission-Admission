@@ -38,14 +38,14 @@ test('real Chromium desktop and mobile: simulated Live review, explicit booking,
   const evaluate=async expression=>{const result=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(result.exceptionDetails)throw Error('Page evaluation failed: '+result.exceptionDetails.text);return result.result.value}
   const until=async expression=>{for(let i=0;i<120;i++){if(await evaluate(expression))return;await wait(50)}throw Error('Page state timeout: '+expression)}
   const script=String.raw`
-   window.__review={mic:0,stopped:0,calls:[]};
+   window.__review={mic:0,stopped:0,calls:[],ready:false};
    const originalFetch=window.fetch.bind(window);
    window.fetch=(input,init)=>{
     const url=new URL(typeof input==='string'?input:input.url,location.href).pathname;
     __review.calls.push(url);
     // Intercept precisely the two native Live endpoints. All form/report
     // requests go to this disposable localhost server, not a real provider.
-    if(url==='/api/live/status')return Promise.resolve(new Response(JSON.stringify({ready:true}),{status:200}));
+    if(url==='/api/live/status')return Promise.resolve(new Response(JSON.stringify({ready:__review.ready}),{status:200}));
     if(url==='/api/live/start')return Promise.resolve(new Response(JSON.stringify({answer_sdp:'synthetic'}),{status:200}));
     return originalFetch(input,init);
    };
@@ -72,10 +72,37 @@ test('real Chromium desktop and mobile: simulated Live review, explicit booking,
    let target
    try{
     await send('Emulation.setDeviceMetricsOverride',{width,height:width===390?844:900,deviceScaleFactor:1,mobile:width===390})
-    await send('Page.navigate',{url:origin})
+    await send('Page.navigate',{url:origin+'/?source=github#aarohi-live'})
     await until("document.readyState==='complete'&&document.getElementById('grade')?.options.length>0")
     const noOverflow=async screen=>{const d=await evaluate("({viewport:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth})");assert.ok(d.scroll<=d.viewport+2,screen+' horizontal overflow '+JSON.stringify(d))}
     assert.equal((await report()).leads.length,0)
+
+    // The Pages-provided deep link must let users book without a code,
+    // microphone or even available provider, on both mobile and desktop.
+    await until("document.getElementById('geminiLiveDialog').open")
+    const manual=await evaluate("(()=>{const d=document.getElementById('liveManualVisit'),r=d.getBoundingClientRect();return {width:r.width,height:r.height,left:r.left,right:r.right,top:r.top,bottom:r.bottom,viewport:document.documentElement.clientWidth,screen:innerHeight,visible:getComputedStyle(d).display!=='none'}})()")
+    assert.ok(manual.visible&&manual.width>44&&manual.height>=44&&manual.left>=-2&&manual.right<=manual.viewport+2&&manual.top>=0&&manual.bottom<=manual.screen)
+    assert.equal(await evaluate("document.getElementById('liveStart').disabled"),true)
+    assert.equal(await evaluate("document.getElementById('liveVisitReview').hidden"),true)
+    await noOverflow('voice setup manual CTA')
+    await evaluate("document.getElementById('liveManualVisit').click();true")
+    await until("!document.getElementById('booking').hidden")
+    assert.equal(await evaluate("__review.mic"),0)
+    assert.equal(await evaluate("__review.calls.includes('/api/live/start')"),false)
+    assert.equal(await evaluate("document.getElementById('consent').checked"),false)
+    assert.equal(await evaluate("document.getElementById('slot').selectedIndex"),-1)
+    assert.equal((await report()).leads.length,0)
+    await evaluate("document.getElementById('home').click();document.getElementById('welcomeChat').click();true")
+    await until("!document.getElementById('receptionWorkspace').hidden")
+    const chatManual=await evaluate("(()=>{const d=document.getElementById('bookVisitFromChat'),r=d.getBoundingClientRect();return {width:r.width,height:r.height,left:r.left,right:r.right,viewport:document.documentElement.clientWidth}})()")
+    assert.ok(chatManual.width>44&&chatManual.height>=44&&chatManual.left>=-2&&chatManual.right<=chatManual.viewport+2)
+    await noOverflow('text workspace CTA')
+    await evaluate("document.getElementById('bookVisitFromChat').click();true")
+    await until("!document.getElementById('booking').hidden")
+    assert.equal(await evaluate("document.getElementById('intent').value"),'visit')
+    assert.equal(await evaluate("__review.calls.includes('/api/live/start')"),false)
+    assert.equal((await report()).leads.length,0)
+    await evaluate("document.getElementById('home').click();__review.ready=true;true")
     await noOverflow('reception')
     await evaluate("document.getElementById('welcomeTalk').click();true")
     await until("document.getElementById('geminiLiveState').textContent.includes('तैयार')")
@@ -103,6 +130,7 @@ test('real Chromium desktop and mobile: simulated Live review, explicit booking,
     await evaluate("document.getElementById('parent').value="+JSON.stringify(parent)+";document.getElementById('toVisit').click();true")
     await evaluate("document.getElementById('slot').selectedIndex=0;document.getElementById('toConsent').click();true")
     assert.equal(await evaluate("document.getElementById('consent').checked"),false)
+    assert.match(await evaluate("document.getElementById('submit').textContent"),/Confirm demo booking/)
     // Native HTML required consent blocks submit; no fixture has been saved.
     await evaluate("document.getElementById('lead').requestSubmit();true")
     assert.equal((await report()).leads.length,0)
