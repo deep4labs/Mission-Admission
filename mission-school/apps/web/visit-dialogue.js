@@ -150,7 +150,7 @@
  function nativeTool({process,send,isActive,onGuidance=()=>{}}){
   let current=null,generation=0
   const seenCalls=new Set(),seenTurns=new Set()
-  const validId=id=>typeof id==='string'&&id.length>0&&id.length<=128&&/^[\w.:-]+$/.test(id)
+  const validId=id=>typeof id==='string'&&id.length>0&&id.length<=128&&/^[\x21-\x7e]+$/.test(id)
   function active(turn){return isActive()&&current===turn&&turn.generation===generation}
   function emit(call,result,error=false){
    if(!isActive())return false
@@ -159,6 +159,7 @@
   function flush(turn){
    if(!active(turn)||!turn.done)return
    for(const call of turn.calls.splice(0)){
+    clearTimeout(call.timer)
     if(!turn.result?.handled){emit(call,{message:'No actionable booking dialogue in the latest finalized user turn. Do not claim a reservation.'},true);continue}
     const r=turn.result
     if(emit(call,{reply:r.reply.replace(/लिखें/g,'बोलें'),booking_confirmed:r.booked===true,awaiting_confirmation:r.awaitingConfirmation===true}))turn.delivered=true
@@ -168,7 +169,7 @@
    if(!isActive()||!validId(id)||seenTurns.has(id)||seenTurns.size>=48)return
    seenTurns.add(id)
    const previous=current
-   if(previous)for(const c of previous.calls.splice(0))emit(c,{message:'Previous user turn interrupted; no booking confirmation.'},true)
+   if(previous)for(const c of previous.calls.splice(0)){clearTimeout(c.timer);emit(c,{message:'Previous user turn interrupted. Ask for booking status if uncertain.'},true)}
    current={id,generation,done:false,started:false,calls:[],result:null,delivered:false,spoken:false,consentPrompt:previous?.result?.awaitingConfirmation===true&&previous.delivered===true,consentSpoken:previous?.spoken===true}
   }
   async function finish(id,text){
@@ -196,15 +197,21 @@
   function call(event){
    if(!isActive()||!validId(event?.call_id)||!validId(event?.name)||seenCalls.has(event.call_id)||seenCalls.size>=64)return
    seenCalls.add(event.call_id)
-   let args=event.arguments
+   let args=event.arguments??{}
    try{if(typeof args==='string')args=JSON.parse(args)}catch{args=null}
    if(event.name!=='school_visit_dialogue'||!args||typeof args!=='object'||Array.isArray(args)||Object.keys(args).length!==0){
-    emit(event,{message:'Unknown tool or unexpected input. No reservation made.'},true);return
+    emit(event,{message:'Unknown tool or unexpected input. No write is authorized through this tool.'},true);return
    }
    if(!current||!active(current)){emit(event,{message:'Wait for a finalized visitor transcript. No reservation made.'},true);return}
-   current.calls.push({call_id:event.call_id,name:event.name});flush(current)
+   const turn=current,entry={call_id:event.call_id,name:event.name,timer:null}
+   turn.calls.push(entry)
+   if(!turn.done)entry.timer=setTimeout(()=>{
+    const i=turn.calls.indexOf(entry);if(i<0||!active(turn))return
+    turn.calls.splice(i,1);emit(entry,{message:'The finalized booking reply is not available yet. Do not claim success; ask for booking status.'},true)
+   },15000)
+   flush(turn)
   }
-  return {begin,finish,modelFinal,call,reset(){generation++;current=null;seenCalls.clear();seenTurns.clear()}}
+  return {begin,finish,modelFinal,call,reset(){if(current)for(const c of current.calls)clearTimeout(c.timer);generation++;current=null;seenCalls.clear();seenTurns.clear()}}
  }
  globalThis.aarohiCreateNativeVisitTool=nativeTool
 
