@@ -176,7 +176,7 @@ test('real Chromium desktop and mobile: simulated Live review, explicit booking,
     // Use only exact isolated fixture IDs and sessions if any were created.
     const remaining=await report()
     for(const lead of remaining.leads){
-     assert.ok(['Tara Demo','Dev Demo'].includes(lead.parent_name))
+     assert.ok(['Tara Demo','Dev Demo','Meera Demo'].includes(lead.parent_name))
      const erased=await api('erase',{session_id:lead.session_id,id:lead.id,request_id:randomUUID()})
      assert.equal(erased.removed,1)
     }
