@@ -33,9 +33,9 @@ if(dialog&&typeof dialog.showModal==='function'){
  const L=text=>window.aarohiTranslate?.(text)||text
  const state=el('geminiLiveState'),orb=el('liveOrb'),audio=el('liveAudio'),setup=el('liveSetup'),controls=el('liveControls'),start=el('liveStart'),consent=el('liveConsent'),code=el('liveCode'),caption=el('liveCaptions')
  let ready=false,peer=null,stream=null,channel=null,attempt=0,timer=null,connectTimer=null,deadline=0,muted=false,connecting=false,active=false
- const texts=new Map(),retry=el('liveRetry'),visitReview=el('liveVisitReview'),visitHint=el('liveVisitHint')
+ const texts=new Map(),retry=el('liveRetry'),visitReview=el('liveVisitReview'),visitHint=el('liveVisitHint'),visitChat=el('liveVisitChat')
  let pendingVisit=null
- function clearVisit(){pendingVisit=null;visitReview.hidden=true;visitHint.hidden=true}
+ function clearVisit(){pendingVisit=null;visitReview.hidden=true;visitHint.hidden=true;if(visitChat)visitChat.hidden=true}
  let context=null,meterTimer=null,drainTimer=null
  // Unlock audio directly in a tap. The analyser is only attached after explicit mic consent.
  function unlockAudio(){
@@ -113,6 +113,7 @@ if(dialog&&typeof dialog.showModal==='function'){
     pendingVisit=visitDraftFromTranscript(entry.source,text)
     visitReview.hidden=!pendingVisit
     visitHint.hidden=!pendingVisit
+    if(visitChat)visitChat.hidden=!pendingVisit
     if(pendingVisit)visitHint.textContent=L('Visit request heard. Nothing is booked yet.')
    }
   }
@@ -222,6 +223,11 @@ if(dialog&&typeof dialog.showModal==='function'){
  // Always-visible manual booking: no microphone, provider request or pilot code.
  const manualVisit=el('liveManualVisit')
  if(manualVisit)manualVisit.onclick=()=>{release();dialog.close();void window.aarohiReviewLiveVisit?.({intent:'visit'})}
+ if(visitChat)visitChat.onclick=()=>{
+  if(!active||!consent.checked||!pendingVisit||typeof window.aarohiContinueVisitInChat!=='function')return
+  const draft=pendingVisit
+  release();dialog.close();window.aarohiContinueVisitInChat(draft)
+ }
  visitReview.onclick=()=>{
   if(!active||!consent.checked||!pendingVisit||typeof window.aarohiReviewLiveVisit!=='function')return
   const draft=pendingVisit
