@@ -10,7 +10,7 @@
  const question=/\?|\b(?:how|when|what|can you tell|kaise|kab|kya hai)\b|कैसे|कब|क्या है/
  const request=/\b(?:book|booking|reserve|schedule)\b|बुक|आरक्षित/
  const visit=/\b(?:visit|tour|campus|school)\b|विज़िट|विजिट|भ्रमण/
- const statusAsk=/\b(?:already|existing|status|my booking|my visit|check booking|booked)\b|पहले से|मेरी (?:बुकिंग|विज़िट|विजिट)|बुक हुई|स्थिति/
+ const statusAsk=/\b(?:already|existing|status|my booking|my visit|check booking|booked)\b|पहले से|मेरी (?:बुकिंग|विज़िट|विजिट)|बुक हुई|स्थिति|स्टेटस/
  const confirm=/^(?:yes|yes confirm|yes book it|yes book|confirm|confirm booking|book it|i agree|haan|han|haa|haan book karo|haan confirm|हाँ|हां|जी हाँ|हाँ बुक करें|हां बुक करें|हाँ पक्का करें|हां पक्का करें|पक्का करें|बुक करें)$/
  const digits={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,ek:1,do:2,teen:3,char:4,chaar:4,panch:5,paanch:5,chhe:6,saat:7,aath:8,'एक':1,'दो':2,'तीन':3,'चार':4,'पांच':5,'पाँच':5,'छह':6,'सात':7,'आठ':8}
  const privacy=s=>/@|(?:\d[ .-]*){7}/.test(s.replace(/\b202[78]\s*[-–—/]\s*(?:20)?(?:28|29)\b/g,' '))
@@ -91,7 +91,7 @@
   }
   async function handle(input){
    refreshDraft();const raw=String(input||''),s=normalize(raw),c=clean(raw)
-   const looksVisit=(request.test(s)&&visit.test(s)&&!question.test(s))||/^(?:book(?:ing)?\s*(?:karo|kar do|kar dijiye|please)|बुक\s*(?:करो|कर दो|करें|कर दीजिए))$/.test(c)
+   const looksVisit=(request.test(s)&&visit.test(s)&&!question.test(s))||/^(?:book(?:ing)?\s*(?:karo|kar do|kar dijiye|please)|बुक(?:िंग)?\s*(?:करो|कर दो|करें|कर दीजिए))$/.test(c)
    const askStatus=statusAsk.test(s)&&(request.test(s)||visit.test(s)||/बुक हुई/.test(s))
    if(!draft&&!looksVisit&&!askStatus)return null
    if(privacy(s))return {...say('Please use only the offered fictional aliases; do not share contact details. Nothing was saved.','केवल दिए गए काल्पनिक नाम इस्तेमाल करें। निजी संपर्क जानकारी न दें। कुछ सेव नहीं किया गया।','Sirf sample aliases use karein. Contact details na dein. Kuch save nahi hua.'),omit:true}
