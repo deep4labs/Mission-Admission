@@ -246,7 +246,7 @@ if(dialog&&typeof dialog.showModal==='function'){
   // is handed to the existing consent/review form; no server mutation here.
   release();dialog.close();void window.aarohiReviewLiveVisit(draft)
  }
- dialog.addEventListener('cancel',()=>release());dialog.addEventListener('close',()=>release())
+ dialog.addEventListener('cancel',()=>release());dialog.addEventListener('close',()=>{if(!dialog.open)release()})
  window.addEventListener('pagehide',()=>release())
  document.addEventListener('visibilitychange',()=>{
   if(!document.hidden)return
