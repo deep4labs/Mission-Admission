@@ -102,7 +102,27 @@ test('real Chromium desktop and mobile: simulated Live review, explicit booking,
     assert.equal(await evaluate("document.getElementById('intent').value"),'visit')
     assert.equal(await evaluate("__review.calls.includes('/api/live/start')"),false)
     assert.equal((await report()).leads.length,0)
-    await evaluate("document.getElementById('home').click();__review.ready=true;true")
+
+    // No visit form/button: genuine typed conversational dialogue throughout.
+    await evaluate("document.getElementById('home').click();document.getElementById('welcomeChat').click();true")
+    const chat=async(value,reply)=>{await evaluate("document.getElementById('question').value="+JSON.stringify(value)+";document.getElementById('chat').requestSubmit();true");await until("document.getElementById('log').lastElementChild?.textContent.includes("+JSON.stringify(reply)+")")}
+    await chat('book karo','काल्पनिक अभिभावक')
+    await chat('Meera Demo','कक्षा')
+    await chat('Class 7','सत्र')
+    await chat('2028-29','उपलब्ध समय')
+    await chat('slot 1','30 दिन')
+    assert.equal((await report()).leads.length,0)
+    assert.equal(await evaluate("document.getElementById('booking').hidden"),true)
+    await chat('हाँ','CRM में डेमो विज़िट बुक हो गई')
+    const conversational=(await report()).leads[0]
+    assert.equal(conversational.parent_name,'Meera Demo');assert.equal(conversational.grade_interest,'Class 7');assert.equal(conversational.preferred_contact_channel,'none');assert.ok(conversational.slot)
+    await chat('booking status','पहले से डेमो विज़िट बुक है')
+    assert.equal((await report()).leads.length,1)
+    await noOverflow('conversation booking receipt')
+    assert.equal((await api('erase',{session_id:conversational.session_id,id:conversational.id,request_id:randomUUID()})).removed,1)
+    await evaluate("document.getElementById('home').click();document.getElementById('welcomeVisit').click();document.getElementById('reset').click();document.getElementById('home').click();__review.ready=true;true")
+    await until("document.getElementById('grade').options.length>0")
+
     await noOverflow('reception')
     await evaluate("document.getElementById('welcomeTalk').click();true")
     await until("document.getElementById('geminiLiveState').textContent.includes('तैयार')")
