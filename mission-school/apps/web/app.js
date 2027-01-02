@@ -19,7 +19,7 @@ async function api(op,data){
  if(!response.ok)throw Object.assign(Error(result.error),{status:response.status})
  return result
 }
-const visitDialogue=typeof window!=='undefined'&&window.aarohiCreateVisitDialogue?.(api,sessionStorage,()=>sid,()=>$('language').value,uuid)
+const visitDialogue=typeof window!=='undefined'?window.aarohiCreateVisitDialogue?.(api,sessionStorage,()=>sid,()=>$('language').value,uuid):null
 function task(fn){return async e=>{
  e?.preventDefault();$('notice').textContent=''
  try{await fn()}catch(err){$('notice').textContent=L(err.message)}
