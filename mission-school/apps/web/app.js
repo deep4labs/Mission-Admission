@@ -90,8 +90,12 @@ function step(index){
   const fields=['parent','grade','session','intent','channel']
   if($('intent').value==='visit')fields.push('slot'); if($('intent').value==='complaint')fields.push('complaintCategory')
   $('summary').textContent=fields.map(k=>$(k).selectedOptions[0]?.textContent).join(' · ')
+  updateSubmitLabel()
  }
  $(['parent','intent','consent'][index]).focus()
+}
+function updateSubmitLabel(){
+ $('submit').textContent=$('intent').value==='visit'?'Confirm demo booking / डेमो विज़िट पक्की करें':L('Save demo enquiry →')
 }
 function booking(intent){
  $('intent').value=intent
@@ -335,6 +339,7 @@ function lock(){
 $('home').onclick=()=>{showScreen('reception');task(times)()}
 $('bookingNav').onclick=()=>booking('visit')
 $('bookFromReception').onclick=()=>booking('enquiry')
+if($('bookVisitFromChat'))$('bookVisitFromChat').onclick=()=>void window.aarohiReviewLiveVisit({intent:'visit'})
 $('backReception').onclick=$('home').onclick
 if($('desk'))$('desk').onclick=()=>{showScreen('staff');window.scrollTo({top:0});if(staffAuthenticated)task(refresh)()}
 $('chooseCounsellor').onclick=()=>booking('counsellor')
@@ -581,6 +586,6 @@ if (document.getElementById('stitchWelcome') && document.getElementById('recepti
  $('home').onclick=$('backReception').onclick=homeWithWelcome;
  if($('staffHome'))$('staffHome').onclick=homeWithWelcome;
  if(staffMode){$('desk').hidden=false;showScreen('staff');$('home').onclick=$('staffHome').onclick=()=>window.location.assign('/');}
- if(typeof $('language').addEventListener==='function')$('language').addEventListener('change',()=>{sessionStorage.aarohiLanguage=$('language').value;if(!turns.length)render();setVoice(voiceState);});
+ if(typeof $('language').addEventListener==='function')$('language').addEventListener('change',()=>{sessionStorage.aarohiLanguage=$('language').value;if(!turns.length)render();setVoice(voiceState);updateSubmitLabel();});
  if(typeof window!=='undefined')window.aarohiApplyLocale?.();
 }
