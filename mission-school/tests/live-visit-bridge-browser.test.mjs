@@ -38,7 +38,7 @@ test('real Chromium desktop and mobile: simulated Live review, explicit booking,
   const evaluate=async expression=>{const result=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(result.exceptionDetails)throw Error('Page evaluation failed: '+result.exceptionDetails.text);return result.result.value}
   const until=async expression=>{for(let i=0;i<120;i++){if(await evaluate(expression))return;await wait(50)}throw Error('Page state timeout: '+expression)}
   const script=String.raw`
-   window.__review={mic:0,stopped:0,calls:[],ready:false};
+   window.__review={mic:0,stopped:0,calls:[],sent:[],ready:false};
    const originalFetch=window.fetch.bind(window);
    window.fetch=(input,init)=>{
     const url=new URL(typeof input==='string'?input:input.url,location.href).pathname;
@@ -57,7 +57,7 @@ test('real Chromium desktop and mobile: simulated Live review, explicit booking,
    }});
    window.RTCPeerConnection=class {
     iceGatheringState='complete';addTrack(){};close(){}
-    createDataChannel(){return window.__channel={readyState:'open',send(){},close(){}}}
+    createDataChannel(){return window.__channel={readyState:'open',send(raw){__review.sent.push(JSON.parse(raw))},close(){}}}
     createOffer(){return {sdp:'synthetic'}};setLocalDescription(d){this.localDescription=d}
     setRemoteDescription(){__channel.onopen()}
    };
@@ -123,7 +123,43 @@ test('real Chromium desktop and mobile: simulated Live review, explicit booking,
     await evaluate("document.getElementById('home').click();document.getElementById('welcomeVisit').click();document.getElementById('reset').click();document.getElementById('home').click();__review.ready=true;true")
     await until("document.getElementById('grade').options.length>0")
 
+
     await noOverflow('reception')
+    // Mock only the native provider media transport. All booking and status calls
+    // run against the disposable server and the visible native result card.
+    await evaluate("document.getElementById('welcomeTalk').click();true")
+    await until("document.getElementById('geminiLiveState').textContent.includes('तैयार')")
+    await evaluate("document.getElementById('liveCode').value='fictional';document.getElementById('liveCode').dispatchEvent(new Event('input'));document.getElementById('liveConsent').click();document.getElementById('liveStart').click();true")
+    await until("document.getElementById('liveSetup').hidden")
+    const native=async(id,text,expected)=>{
+     const call='native-'+id
+     await evaluate("__final("+JSON.stringify(id)+",'user',"+JSON.stringify(text)+");__channel.onmessage({data:JSON.stringify({event_type:'function_call',name:'school_visit_dialogue',call_id:"+JSON.stringify(call)+",arguments:{}})});true")
+     await until("__review.sent.some(e=>e.event_type==='function_result'&&e.call_id==="+JSON.stringify(call)+")")
+     const result=await evaluate("__review.sent.find(e=>e.call_id==="+JSON.stringify(call)+")")
+     assert.equal(result.is_error,false);assert.match(result.result.reply,new RegExp(expected))
+     assert.match(await evaluate("document.getElementById('liveBookingResult').textContent"),new RegExp(expected))
+     return result.result
+    }
+    await native('nstart','book karo','काल्पनिक अभिभावक')
+    await native('nparent','Kabir Demo','कक्षा')
+    await native('ngrade','Class 8','सत्र')
+    await native('nyear','2028-29','उपलब्ध समय')
+    const consentPrompt=await native('nslot','slot one','30 दिन')
+    assert.equal(consentPrompt.awaiting_confirmation,true);assert.equal((await report()).leads.length,0)
+    // Model utterance is only evidence it read the consent words. It cannot write.
+    await evaluate("__final('nmodel','model',"+JSON.stringify(consentPrompt.reply)+");true")
+    assert.equal((await report()).leads.length,0)
+    const nativeBooked=await native('nyes','हाँ','CRM में डेमो विज़िट बुक हो गई')
+    assert.equal(nativeBooked.booking_confirmed,true)
+    const nativeLead=(await report()).leads[0]
+    assert.equal(nativeLead.grade_interest,'Class 8');assert.equal(nativeLead.preferred_contact_channel,'none');assert.equal(nativeLead.parent_name,'Kabir Demo');assert.ok(nativeLead.slot)
+    const duplicate=await native('nrepeat','book karo','पहले से डेमो विज़िट बुक है')
+    assert.equal(duplicate.booking_confirmed,true);assert.equal((await report()).leads.length,1)
+    await noOverflow('native tool receipt')
+    await evaluate("document.getElementById('liveClose').click();true")
+    assert.equal(await evaluate("__review.stopped"),1)
+    assert.equal((await api('erase',{session_id:nativeLead.session_id,id:nativeLead.id,request_id:randomUUID()})).removed,1)
+    await evaluate("document.getElementById('home').click();document.getElementById('welcomeVisit').click();document.getElementById('reset').click();document.getElementById('home').click();__review.stopped=0;true")
     await evaluate("document.getElementById('welcomeTalk').click();true")
     await until("document.getElementById('geminiLiveState').textContent.includes('तैयार')")
     await evaluate("document.getElementById('liveCode').value='fictional';document.getElementById('liveCode').dispatchEvent(new Event('input'));document.getElementById('liveConsent').click();document.getElementById('liveStart').click();true")
@@ -190,7 +226,7 @@ test('real Chromium desktop and mobile: simulated Live review, explicit booking,
     // Use only exact isolated fixture IDs and sessions if any were created.
     const remaining=await report()
     for(const lead of remaining.leads){
-     assert.ok(['Tara Demo','Dev Demo','Meera Demo'].includes(lead.parent_name))
+     assert.ok(['Tara Demo','Dev Demo','Meera Demo','Kabir Demo'].includes(lead.parent_name))
      const erased=await api('erase',{session_id:lead.session_id,id:lead.id,request_id:randomUUID()})
      assert.equal(erased.removed,1)
     }
