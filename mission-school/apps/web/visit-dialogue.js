@@ -12,36 +12,41 @@
  const visit=/\b(?:visit|tour|campus|school)\b|विज़िट|विजिट|भ्रमण/
  const statusAsk=/\b(?:already|existing|status|my booking|my visit|check booking|booked)\b|पहले से|मेरी (?:बुकिंग|विज़िट|विजिट)|बुक हुई|स्थिति|स्टेटस/
  const confirm=/^(?:yes|yes confirm|yes book it|yes book|confirm|confirm booking|book it|i agree|haan|han|haa|haan book karo|haan confirm|हाँ|हां|जी हाँ|हाँ बुक करें|हां बुक करें|हाँ पक्का करें|हां पक्का करें|पक्का करें|बुक करें)$/
- const digits={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,ek:1,do:2,teen:3,char:4,chaar:4,panch:5,paanch:5,chhe:6,saat:7,aath:8,'एक':1,'दो':2,'तीन':3,'चार':4,'पांच':5,'पाँच':5,'छह':6,'सात':7,'आठ':8}
+ const digits={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,ek:1,do:2,teen:3,char:4,chaar:4,panch:5,paanch:5,chhe:6,saat:7,aath:8,'एक':1,'दो':2,'तीन':3,'चार':4,'पांच':5,'पाँच':5,'छह':6,'सात':7,'आठ':8,nine:9,ten:10,eleven:11,twelve:12,nau:9,das:10,gyarah:11,barah:12,'नौ':9,'दस':10,'ग्यारह':11,'बारह':12}
  const privacy=s=>/@|(?:\d[ .-]*){7}/.test(s.replace(/\b202[78]\s*[-–—/]\s*(?:20)?(?:28|29)\b/g,' '))
  const slotLabel=slot=>new Date(slot).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})+' IST'
  const pick=(lang,en,hi,hinglish)=>lang==='en'?en:lang==='hinglish'?hinglish:hi
+ const optionNumber=text=>{const v=clean(text).replace(/^(?:slot|option|number|विकल्प|समय|नंबर|स्लॉट)\s*/,'');return /^\d{1,2}$/.test(v)?Number(v):digits[v]||null}
  const onlyOne=values=>{const a=[...new Set(values)];return a.length===1?a[0]:null}
  function fields(text,stage){
   const s=normalize(text),out={}
   const parents=aliases.filter(v=>new RegExp('(?:^|\\s)'+v.toLowerCase()+'(?:\\s|$|[.,!?])').test(s))
-  if(parents.length===1)out.parent=parents[0]
-  else if(stage==='parent'&&/^\d$/.test(clean(s))&&aliases[Number(s)-1])out.parent=aliases[Number(s)-1]
+  if(/कबीर\s*डेमो/.test(s))parents.push('Kabir Demo')
+  if(/तारा\s*डेमो/.test(s))parents.push('Tara Demo')
+  if(/देव\s*डेमो/.test(s))parents.push('Dev Demo')
+  const parent=onlyOne(parents)
+  if(parent)out.parent=parent
+  else if(stage==='parent'&&aliases[optionNumber(s)-1]&&optionNumber(s))out.parent=aliases[optionNumber(s)-1]
   const classMatches=[]
   for(const m of s.matchAll(/(?:\bclass\b|\bgrade\b|कक्षा|क्लास)\s+(?:([1-8])(?!\d)|([a-z]+)|([\u0900-\u097f]+))/g)){
-   const n=Number(m[1])||digits[m[2]||m[3]];if(n)classMatches.push('Class '+n)
+   const n=Number(m[1])||digits[m[2]||m[3]];if(n>=1&&n<=8)classMatches.push('Class '+n)
   }
   if(/\bnursery\b|नर्सरी/.test(s))classMatches.push('Nursery')
   if(/\bkg\b|केजी|के जी/.test(s))classMatches.push('KG')
   if(stage==='grade'&&/^[1-8]$/.test(clean(s)))classMatches.push('Class '+clean(s))
-  if(stage==='grade'&&digits[clean(s)])classMatches.push('Class '+digits[clean(s)])
+  if(stage==='grade'&&digits[clean(s)]>=1&&digits[clean(s)]<=8)classMatches.push('Class '+digits[clean(s)])
   const grade=onlyOne(classMatches);if(grade)out.grade=grade
   const sessions=[]
   for(const m of s.matchAll(/\b(2027|2028)\s*[-–—/]\s*(?:20)?(28|29)\b/g)){
    const year=m[1]+'–'+m[2];if(years.includes(year))sessions.push(year)
   }
-  if(stage==='session'&&/^[12]$/.test(clean(s)))sessions.push(years[Number(clean(s))-1])
+  if(stage==='session'&&[1,2].includes(optionNumber(s)))sessions.push(years[optionNumber(s)-1])
   const session=onlyOne(sessions);if(session)out.session=session
   return out
  }
  function chooseSlot(text,slots){
-  const s=clean(text),num=/^(?:(?:slot|option|समय|विकल्प)\s*)?(\d{1,2})$/.exec(s)
-  if(num)return slots[Number(num[1])-1]||null
+  const s=clean(text),num=optionNumber(s)
+  if(num)return slots[num-1]||null
   const normalized=s.replace(/\b(?:at|on|ist)\b|बजे|को/g,' ').replace(/\s+/g,' ').trim()
   const exact=slots.filter(slot=>clean(slotLabel(slot)).replace(/\bist\b/g,'').trim()===normalized)
   if(exact.length===1)return exact[0]
@@ -156,7 +161,7 @@
    for(const call of turn.calls.splice(0)){
     if(!turn.result?.handled){emit(call,{message:'No actionable booking dialogue in the latest finalized user turn. Do not claim a reservation.'},true);continue}
     const r=turn.result
-    if(emit(call,{reply:r.reply,booking_confirmed:r.booked===true,awaiting_confirmation:r.awaitingConfirmation===true}))turn.delivered=true
+    if(emit(call,{reply:r.reply.replace(/लिखें/g,'बोलें'),booking_confirmed:r.booked===true,awaiting_confirmation:r.awaitingConfirmation===true}))turn.delivered=true
    }
   }
   function begin(id){
