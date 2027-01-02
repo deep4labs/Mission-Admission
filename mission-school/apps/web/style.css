@@ -410,3 +410,10 @@ body[data-view="staff"] #portal:not([hidden]){display:none}body[data-view="staff
 
 #welcomeTalk,#mobileLive,#liveStart,#livePlay,#liveRetry,#liveFallback,#liveMute,#liveStop,#liveClose{min-height:48px}
 #liveClose{min-width:48px}
+
+/* Booking must stay discoverable even without voice or a pilot code. */
+.workspace-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.workspace-actions .workspace-enquiry{min-height:44px;white-space:normal}
+#liveManualVisit{background:#167b76;border-color:#167b76;color:#fff}
+#liveManualVisit:hover{background:#1b928a;color:#fff}
+@media(max-width:520px){.workspace-actions{justify-content:flex-start;width:100%}.workspace-actions .workspace-enquiry{flex:1 1 160px}}
