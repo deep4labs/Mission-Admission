@@ -226,12 +226,13 @@ async function send(text,mode='text'){
   if(before!==sid||chat!==chatVersion)return
   if(bookingReply.omit)history[history.length-1]={role:'user',text:'[Private demo input omitted]'}
   if(bookingReply.id)id=sessionStorage.lead=bookingReply.id
-  turns=[...history,{role:'model',text:bookingReply.reply,engine:'Aarohi booking'}];render()
+  history[history.length-1].booking=true
+  turns=[...history,{role:'model',text:bookingReply.reply,engine:'Aarohi booking',booking:true}];render()
   pendingAction=null;$('chatAction').hidden=true;$('question').value='';lastSpoken=bookingReply.reply
   return
  }
  const requestedAt=clock()
- const d=await api('chat',{history,state:conversationState,language:$('language').value,mode,allowAI:$('ai').checked,syntheticAdult:$('syntheticAdult').checked})
+ const d=await api('chat',{history:history.filter(t=>!t.booking),state:conversationState,language:$('language').value,mode,allowAI:$('ai').checked,syntheticAdult:$('syntheticAdult').checked})
  if(before!==sid||chat!==chatVersion)return
  measureVoice('Chat response',requestedAt);replyStart=requestedAt
  conversationState=d.state||conversationState;if(d.intent==='privacy')history[history.length-1]={role:'user',text:'[Private demo input omitted]'};turns=[...history,{role:'model',text:d.reply,engine:d.engine,topic:d.state?.topic}];render()
