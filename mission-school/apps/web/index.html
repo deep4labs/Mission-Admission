@@ -13,7 +13,7 @@
 <p class="welcome-privacy">◈ &nbsp; Private parent reception · Voice consent requested before listening</p>
 </div>
 <div id="receptionWorkspace" hidden>
-<div class="workspace-heading"><div><button type="button" class="workspace-back" id="welcomeBack">← Back to reception</button><h1>Chat with Aarohi</h1><p>एडमिशन से जुड़ी जानकारी, आपकी भाषा में।</p></div><button type="button" id="bookFromReception" class="outline workspace-enquiry">Admission enquiry ↗</button></div>
+<div class="workspace-heading"><div><button type="button" class="workspace-back" id="welcomeBack">← Back to reception</button><h1>Chat with Aarohi</h1><p>एडमिशन से जुड़ी जानकारी, आपकी भाषा में।</p></div><div class="workspace-actions"><button type="button" id="bookVisitFromChat" class="primary workspace-enquiry">Book a visit / विज़िट बुक करें</button><button type="button" id="bookFromReception" class="outline workspace-enquiry">Admission enquiry ↗</button></div></div>
 <div class="reception-grid modern-reception"><div class="chat-column"><section class="transcript"><div class="chat-header"><div class="chat-person"><span class="chat-avatar" aria-hidden="true"></span><div><h2>Aarohi</h2><span class="chat-ready"><span></span> आपके सवालों के लिए तैयार</span></div></div><div class="chat-header-actions"><button type="button" id="mobileLive" class="mobile-chat-live">◉ Talk to Aarohi</button><button type="button" id="clear" class="link-button">Clear chat</button></div></div>
 <div id="log" aria-live="polite"></div><button type="button" id="chatAction" class="outline" hidden>डेमो फॉर्म खोलें</button><button type="button" id="markMisunderstood" class="outline" hidden>यह जवाब गलत समझा गया · Mark misunderstood</button><form id="chat"><input id="question" placeholder="अपना सवाल लिखें…" required maxlength="800" aria-label="Message"><button class="primary">Send ↗</button></form><label class="remember"><input type="checkbox" id="memory"> इस tab में बातचीत याद रखें</label></section></div>
 <aside class="reception-sidebar"><section class="topics"><div class="heading-row"><h2>Explore admissions</h2></div>
@@ -79,6 +79,8 @@
 <div class="gemini-live-orb" id="liveOrb"><div class="welcome-portrait"></div></div>
 <h2 id="geminiLiveTitle">Talk to Aarohi</h2><p class="live-description">Natural Hindi, English &amp; Hinglish voice · Gemini Live</p>
 <p id="geminiLiveState" class="live-state" role="status">Checking Live availability…</p>
+<button type="button" id="liveManualVisit" class="live-primary">Book a visit / विज़िट बुक करें</button>
+<p class="live-help">Booking does not need a pilot code or microphone. Choose a fictional family and time, then confirm.</p>
 <div id="liveSetup"><p class="live-help">This is a private demo. Enter the code provided by your demo host, tick the consent box, then allow the microphone. Each call lasts up to 3 minutes.</p>
 <label class="live-code-label">Pilot access code <input type="password" id="liveCode" autocomplete="off" placeholder="Enter your pilot code" maxlength="128"></label>
 <label class="live-consent"><input type="checkbox" id="liveConsent"> I am 18+ and agree to share microphone audio with Google for this fictional demo only. No real personal or student information.</label>
