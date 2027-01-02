@@ -1,4 +1,31 @@
 // Native Gemini Live audio via WebRTC. No audio or transcripts are persisted here.
+// A finished visitor transcript can suggest a review form, never save data.
+function visitDraftFromTranscript(source,text){
+ if(source!=='user'||typeof text!=='string'||!text.trim()||text.length>300)return null
+ const digits='०१२३४५६७८९'
+ const value=text.normalize('NFKC').toLowerCase().replace(/[०-९]/g,c=>String(digits.indexOf(c))).replace(/[’‘]/g,"'").trim()
+ // Fail closed on contact information, negative instructions and questions
+ // about the booking process rather than a request to reserve a visit.
+ const withoutSession=value.replace(/\b(?:2027\s*[-–—/]\s*(?:20)?28|2028\s*[-–—/]\s*(?:20)?29)\b/g,' ')
+ if(/@|(?:\d[ .-]*){7}/.test(withoutSession)||/\b(?:not|no|never|cancel|don't|dont|do not|nahi|nahin|mat|kaise|kab|how|when|what|fees)\b|नहीं|नही|मत|रद्द|कैसे|कब|फीस/.test(value))return null
+ const visit=/\b(?:school\s+visit|campus\s+visit|school\s+tour|campus\s+tour)\b|स्कूल\s*(?:विज़िट|विजिट|भ्रमण)|कैंपस\s*(?:विज़िट|विजिट)|विद्यालय\s*भ्रमण/
+ const ask=/\b(?:book|reserve|schedule|karna\s+hai|kar\s+do|kar\s+dijiye|karni\s+hai|chah(?:ta|ti)\s+hoon)\b|बुक|आरक्षित|करना है|करनी है|कर दीजिए|कर दें|चाहता|चाहती/
+ if(!visit.test(value)||!ask.test(value))return null
+ const words={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,ek:1,do:2,teen:3,char:4,chaar:4,paanch:5,panch:5,chhe:6,chhah:6,saat:7,aath:8,'एक':1,'दो':2,'तीन':3,'चार':4,'पांच':5,'पाँच':5,'छह':6,'सात':7,'आठ':8}
+ const candidates=new Set()
+ for(const match of value.matchAll(/(?:\bclass\b|\bgrade\b|कक्षा|क्लास)\s+(?:([1-8])(?!\d)|([a-z]+)|([\u0900-\u097f]+))/g)){
+  const number=Number(match[1])||words[match[2]||match[3]]
+  if(number)candidates.add('Class '+number)
+ }
+ if(/\bnursery\b|नर्सरी/.test(value))candidates.add('Nursery')
+ if(/\bkg\b|केजी|के जी/.test(value))candidates.add('KG')
+ const sessions=new Set()
+ for(const match of value.matchAll(/\b(2027|2028)\s*[-–—/]\s*(?:20)?(28|29)\b/g)){
+  if((match[1]==='2027'&&match[2]==='28')||(match[1]==='2028'&&match[2]==='29'))sessions.add(match[1]+'–'+match[2])
+ }
+ // Keep only allowlisted optional values, never prose or raw transcripts.
+ return {intent:'visit',grade:candidates.size===1?[...candidates][0]:null,session:sessions.size===1?[...sessions][0]:null}
+}
 const el=id=>document.getElementById(id)
 const dialog=el('geminiLiveDialog')
 if(dialog&&typeof dialog.showModal==='function'){
@@ -6,7 +33,9 @@ if(dialog&&typeof dialog.showModal==='function'){
  const L=text=>window.aarohiTranslate?.(text)||text
  const state=el('geminiLiveState'),orb=el('liveOrb'),audio=el('liveAudio'),setup=el('liveSetup'),controls=el('liveControls'),start=el('liveStart'),consent=el('liveConsent'),code=el('liveCode'),caption=el('liveCaptions')
  let ready=false,peer=null,stream=null,channel=null,attempt=0,timer=null,connectTimer=null,deadline=0,muted=false,connecting=false,active=false
- const texts=new Map(),retry=el('liveRetry')
+ const texts=new Map(),retry=el('liveRetry'),visitReview=el('liveVisitReview'),visitHint=el('liveVisitHint')
+ let pendingVisit=null
+ function clearVisit(){pendingVisit=null;visitReview.hidden=true;visitHint.hidden=true}
  let context=null,meterTimer=null,drainTimer=null
  // Unlock audio directly in a tap. The analyser is only attached after explicit mic consent.
  function unlockAudio(){
@@ -59,7 +88,7 @@ if(dialog&&typeof dialog.showModal==='function'){
   stream?.getTracks().forEach(track=>track.stop());stream=null
   if(oldChannel?.readyState==='open'){try{oldChannel.send(JSON.stringify({event_type:'interaction.cancel'}))}catch{};setTimeout(()=>{try{old?.close()}catch{}},250)}else if(old)try{old.close()}catch{}
   audio.pause();audio.srcObject=null;resumeOutput();muted=false;el('liveMute').setAttribute('aria-pressed','false');el('liveMute').textContent=L('Mute mic')
-  el('livePlay').hidden=true;controls.hidden=true;setup.hidden=false;consent.checked=false;code.value='';texts.clear();caption.replaceChildren();caption.hidden=true
+  el('livePlay').hidden=true;controls.hidden=true;setup.hidden=false;consent.checked=false;code.value='';texts.clear();caption.replaceChildren();caption.hidden=true;clearVisit()
   status(message);updateStart()
  }
  async function availability(){
@@ -77,7 +106,16 @@ if(dialog&&typeof dialog.showModal==='function'){
  function addCaption(entry){
   if(!entry)return
   const text=entry.parts.join('').trim()
+  if(entry.source==='user')clearVisit()
   if(!text)return
+  if(entry.source==='user'){
+   if(active&&consent.checked&&typeof window.aarohiReviewLiveVisit==='function'){
+    pendingVisit=visitDraftFromTranscript(entry.source,text)
+    visitReview.hidden=!pendingVisit
+    visitHint.hidden=!pendingVisit
+    if(pendingVisit)visitHint.textContent=L('Visit request heard. Nothing is booked yet.')
+   }
+  }
   const line=document.createElement('p');line.className=entry.source==='user'?'live-caption-user':'live-caption-model'
   // Text stays in the live dialog only, never sent to CRM or stored.
   line.textContent=(entry.source==='user'?'You: ':'Aarohi: ')+text
@@ -181,6 +219,13 @@ if(dialog&&typeof dialog.showModal==='function'){
  el('livePlay').onclick=()=>audio.play().then(()=>{el('livePlay').hidden=true}).catch(()=>status('Tap Enable voice playback to hear Aarohi.'))
  el('liveClose').onclick=()=>{release();dialog.close()}
  el('liveFallback').onclick=()=>{release();dialog.close();textChat?.click()}
+ visitReview.onclick=()=>{
+  if(!active||!consent.checked||!pendingVisit||typeof window.aarohiReviewLiveVisit!=='function')return
+  const draft=pendingVisit
+  // End the live microphone connection first. Only the allowlisted suggestion
+  // is handed to the existing consent/review form; no server mutation here.
+  release();dialog.close();void window.aarohiReviewLiveVisit(draft)
+ }
  dialog.addEventListener('cancel',()=>release());dialog.addEventListener('close',()=>release())
  window.addEventListener('pagehide',()=>release())
  document.addEventListener('visibilitychange',()=>{

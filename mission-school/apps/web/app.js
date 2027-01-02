@@ -103,10 +103,34 @@ function booking(intent){
  step(0)
  window.scrollTo({top:0})
 }
+// The voice dialog may request an ordinary review form. It cannot save or
+// confirm anything, and the current saved enquiry is never silently replaced.
+if(typeof window!=='undefined')window.aarohiReviewLiveVisit=async draft=>{
+ if(!draft||draft.intent!=='visit')return
+ const knownGrades=['Nursery','KG',...Array.from({length:8},(_,i)=>'Class '+(i+1))]
+ const knownSessions=['2027–28','2028–29']
+ // Clear any old permission before showing this separate review.
+ for(const key of ['consent','student','updateLead','escalationConsent','fail']){
+  if($(key))$(key).checked=false
+ }
+ $('channel').value='none'
+ $('escalationType').value=''
+ try{await times()}catch{
+  booking('visit');$('slot').value='';$('notice').textContent=L('Visit slots could not be refreshed. Return to reception and try again.');return
+ }
+ booking('visit')
+ if(!id){
+  if(knownGrades.includes(draft.grade)&&options.grades?.includes(draft.grade))$('grade').value=draft.grade
+  if(knownSessions.includes(draft.session)&&options.sessions?.includes(draft.session))$('session').value=draft.session
+  $('notice').textContent=L('Review the fictional family and class. Choose an available visit time and give storage consent before confirming.')
+ }else $('notice').textContent=L('A saved demo enquiry is already open. Review it, or choose New family before making another request.')
+ // Require the user to choose a slot, rather than guessing one from voice.
+ $('slot').value=''
+}
 $('toVisit').onclick=$('editVisit').onclick=()=>step(1)
 $('toFamily').onclick=()=>step(0)
 $('toConsent').onclick=task(()=>{
- if($('intent').value==='visit'&&!$('slot').value)throw Error('No free visits. Choose another next step.')
+ if($('intent').value==='visit'&&!$('slot').value)throw Error('Choose an available visit time.')
  step(2)
 })
 let probeOnly=false,probeStart=0,replyStart=0,voiceMetrics={},busy=false,recognition,voiceVersion=0,chatVersion=0,muted=false,lastSpoken='',pendingAction=null,voiceFailures=0,micTimeout,lastFinalTranscript='',lastFinalAt=0
@@ -267,6 +291,7 @@ $('lead').onsubmit=task(async()=>{
  data.fail=$('fail')?.checked??false
  if(data.intent==='complaint')data.complaintCategory=$('complaintCategory').value
  const slot=$('slot').value
+ if(data.intent==='visit'&&!data.fail&&!slot)throw Error('Choose an available visit time.')
  $('submit').disabled=true
  try{
  const updating=!!id&&$('updateLead').checked

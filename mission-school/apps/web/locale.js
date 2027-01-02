@@ -1,6 +1,12 @@
 // Parent-facing UI translations. The school's name and language names are stable.
 (() => {
  const entries = [
+ ['Visit request heard. Nothing is booked yet.','विज़िट का अनुरोध समझ आया। अभी बुकिंग नहीं हुई है।','Visit ki request samajh aayi. Abhi booking nahi hui hai.'],
+ ['Review visit request','विज़िट का अनुरोध देखें','Visit request review karein'],
+ ['Choose an available visit time.','उपलब्ध विज़िट समय चुनें।','Available visit time chunein.'],
+ ['Visit slots could not be refreshed. Return to reception and try again.','विज़िट के समय जांच नहीं पाए। रिसेप्शन पर वापस जाकर फिर कोशिश करें।','Visit slots refresh nahi hue. Reception par wapas jaakar try karein.'],
+ ['Review the fictional family and class. Choose an available visit time and give storage consent before confirming.','काल्पनिक परिवार और कक्षा जांचें। पुष्टि करने से पहले उपलब्ध समय चुनें और रिकॉर्ड सेव करने की सहमति दें।','Fictional family aur class review karein. Confirm karne se pehle available time chunein aur storage consent dein.'],
+ ['A saved demo enquiry is already open. Review it, or choose New family before making another request.','एक सेव की हुई डेमो पूछताछ खुली है। उसकी जांच करें या नई पूछताछ से पहले नया परिवार चुनें।','Ek saved demo enquiry khuli hai. Review karein ya doosri request se pehle New family chunein.'],
  ['Session ended while the page was hidden. Microphone is off.','दूसरा टैब खोलने पर कॉल बंद हो गई। माइक बंद है।','Tab badalne par call band ho gayi. Mic band hai.'],
  ['Access denied','प्रवेश की अनुमति नहीं है','Access nahi mila'],
  ['Try again','फिर कोशिश करें','Dobara try karein'],
