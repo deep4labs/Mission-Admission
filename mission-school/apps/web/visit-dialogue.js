@@ -46,13 +46,15 @@
   const exact=slots.filter(slot=>clean(slotLabel(slot)).replace(/\bist\b/g,'').trim()===normalized)
   if(exact.length===1)return exact[0]
   // Natural date/time only if the currently offered selection resolves uniquely.
-  const day=/\b(\d{1,2})\s*(?:jan(?:uary)?|january)|(?:jan(?:uary)?)\s*(\d{1,2})\b|(?:(\d{1,2})\s*जनवरी)/.exec(s)
+  const months=[['jan','january','जनवरी'],['feb','february','फरवरी'],['mar','march','मार्च'],['apr','april','अप्रैल'],['may','मई'],['jun','june','जून'],['jul','july','जुलाई'],['aug','august','अगस्त'],['sep','sept','september','सितंबर','सितम्बर'],['oct','october','अक्टूबर'],['nov','november','नवंबर','नवम्बर'],['dec','december','दिसंबर','दिसम्बर']]
+  const named=months.flat().sort((a,b)=>b.length-a.length).join('|')
+  const day=new RegExp('(?:^|\\s)(\\d{1,2})\\s*('+named+')(?:\\s|$)|(?:^|\\s)('+named+')\\s*(\\d{1,2})(?:\\s|$)').exec(s)
   const hour=/\b(\d{1,2})(?::00)?\s*(am|pm)\b|(?:सुबह|दोपहर)\s*(\d{1,2})|\b(\d{1,2})\s*(?:baje|बजे)/.exec(s)
   if(!day||!hour)return null
-  const d=Number(day[1]||day[2]||day[3]),h=Number(hour[1]||hour[3]||hour[4]),mer=hour[2]||(s.includes('सुबह')?'am':s.includes('दोपहर')?'pm':null)
+  const d=Number(day[1]||day[4]),month=months.findIndex(names=>names.includes(day[2]||day[3]))+1,h=Number(hour[1]||hour[3]||hour[4]),mer=hour[2]||(s.includes('सुबह')?'am':s.includes('दोपहर')?'pm':null)
   const matches=slots.filter(slot=>{
-   const p=Object.fromEntries(new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',hour:'numeric',hour12:true}).formatToParts(new Date(slot)).map(x=>[x.type,x.value]))
-   return Number(p.day)===d&&Number(p.hour)===h&&(!mer||String(p.dayPeriod).toLowerCase()===mer)
+   const p=Object.fromEntries(new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'numeric',hour:'numeric',hour12:true}).formatToParts(new Date(slot)).map(x=>[x.type,x.value]))
+   return Number(p.day)===d&&Number(p.month)===month&&Number(p.hour)===h&&(!mer||String(p.dayPeriod).toLowerCase()===mer)
   })
   return onlyOne(matches)
  }
