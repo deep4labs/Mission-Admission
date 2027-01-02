@@ -148,16 +148,15 @@
   const validId=id=>typeof id==='string'&&id.length>0&&id.length<=128&&/^[\w.:-]+$/.test(id)
   function active(turn){return isActive()&&current===turn&&turn.generation===generation}
   function emit(call,result,error=false){
-   if(!isActive())return
-   send({event_type:'function_result',call_id:call.call_id,name:call.name,is_error:error,result})
+   if(!isActive())return false
+   try{send({event_type:'function_result',call_id:call.call_id,name:call.name,is_error:error,result});return true}catch{return false}
   }
   function flush(turn){
    if(!active(turn)||!turn.done)return
    for(const call of turn.calls.splice(0)){
     if(!turn.result?.handled){emit(call,{message:'No actionable booking dialogue in the latest finalized user turn. Do not claim a reservation.'},true);continue}
     const r=turn.result
-    emit(call,{reply:r.reply,booking_confirmed:r.booked===true,awaiting_confirmation:r.awaitingConfirmation===true})
-    turn.delivered=true
+    if(emit(call,{reply:r.reply,booking_confirmed:r.booked===true,awaiting_confirmation:r.awaitingConfirmation===true}))turn.delivered=true
    }
   }
   function begin(id){
