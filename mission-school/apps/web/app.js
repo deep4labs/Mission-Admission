@@ -20,6 +20,13 @@ async function api(op,data){
  return result
 }
 const visitDialogue=typeof window!=='undefined'?window.aarohiCreateVisitDialogue?.(api,sessionStorage,()=>sid,()=>$('language').value,uuid):null
+if(typeof window!=='undefined')window.aarohiNativeVisitTurn=async(text,context)=>{
+ if(!visitDialogue||!context?.isCurrent?.())return null
+ const result=await visitDialogue.handle(text,context)
+ if(!context.isCurrent?.())return null
+ if(result?.id){id=sessionStorage.lead=result.id;render()}
+ return result
+}
 function task(fn){return async e=>{
  e?.preventDefault();$('notice').textContent=''
  try{await fn()}catch(err){$('notice').textContent=L(err.message)}
