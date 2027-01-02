@@ -192,7 +192,7 @@
    const s=normalize(text)
    // The transcript is evidence the consent question was read, not approval.
    // Only a separate newer final USER transcript can confirm.
-   current.spoken=/\b(?:30|thirty|tees)\b|तीस/.test(s)&&/save|store|retain|सेव|सहेज|संग्रह/.test(s)&&/book|reserv|बुक|आरक्षित/.test(s)&&/no (?:contact|external|messages)|without contact|koi (?:contact|external)|कोई (?:संपर्क|बाहरी)|संपर्क नहीं/.test(s)
+   current.spoken=/confirm|may i|do you agree|permission|consent|पुष्टि|क्या मैं|सहमति|kya main/.test(s)&&/\b(?:30|thirty|tees)\b|तीस/.test(s)&&/save|store|retain|सेव|सहेज|संग्रह/.test(s)&&/book|reserv|बुक|आरक्षित/.test(s)&&/no (?:contact|external|messages)|without contact|koi (?:contact|external)|कोई (?:संपर्क|बाहरी)|संपर्क नहीं/.test(s)
   }
   function call(event){
    if(!isActive()||!validId(event?.call_id)||!validId(event?.name)||seenCalls.has(event.call_id)||seenCalls.size>=64)return
