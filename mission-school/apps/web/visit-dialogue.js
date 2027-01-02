@@ -89,9 +89,9 @@
     return say('Which available visit time? Reply with the number or exact date and time. Times in IST.\n'+choices,'कौन-सा उपलब्ध समय चाहिए? नंबर या तारीख और समय बताएं। समय IST में है।\n'+choices,'Kaunsa available visit slot? Number ya exact date aur time batayein. IST.\n'+choices)}
    draft.stage='confirm';save()
    const detail=[draft.parent,draft.grade,draft.session,slotLabel(draft.slot)].join(' · ')
-   return say('Please confirm '+detail+'. This is fictional; may I save this demo enquiry and reserve the time for up to 30 days, with no contact or external message? Reply exactly “yes” to confirm, or “no” to stop.','पुष्टि करें: '+detail+'। यह काल्पनिक डेमो है। क्या मैं इसे 30 दिन तक सेव करके यह समय बुक कर दूं? कोई संपर्क या बाहरी संदेश नहीं भेजा जाएगा। पुष्टि के लिए “हाँ”, रोकने के लिए “नहीं” लिखें।','Confirm karein: '+detail+'. Yeh fictional demo hai. Kya main 30 din tak save karke ye time reserve kar doon? Koi contact ya external message nahi jayega. “Haan” confirm ya “nahi” stop.')
+   return {...say('Please confirm '+detail+'. This is fictional; may I save this demo enquiry and reserve the time for up to 30 days, with no contact or external message? Reply exactly “yes” to confirm, or “no” to stop.','पुष्टि करें: '+detail+'। यह काल्पनिक डेमो है। क्या मैं इसे 30 दिन तक सेव करके यह समय बुक कर दूं? कोई संपर्क या बाहरी संदेश नहीं भेजा जाएगा। पुष्टि के लिए “हाँ”, रोकने के लिए “नहीं” लिखें।','Confirm karein: '+detail+'. Yeh fictional demo hai. Kya main 30 din tak save karke ye time reserve kar doon? Koi contact ya external message nahi jayega. “Haan” confirm ya “nahi” stop.'),awaitingConfirmation:true}
   }
-  async function handle(input){
+  async function handle(input,context={}){
    refreshDraft();const raw=String(input||''),s=normalize(raw),c=clean(raw)
    const looksVisit=(request.test(s)&&visit.test(s)&&!question.test(s))||/^(?:book(?:ing)?\s*(?:karo|kar do|kar dijiye|please)|बुक(?:िंग)?\s*(?:करो|कर दो|करें|कर दीजिए))$/.test(c)
    const askStatus=statusAsk.test(s)&&(request.test(s)||visit.test(s)||/बुक हुई/.test(s))
@@ -104,11 +104,18 @@
    if(askStatus){const result=await status();if(result?.slot)reset();return showStatus(result)}
    if(!draft){
     const existing=await status();if(existing)return showStatus(existing)
+    if(context.native&&!context.isCurrent?.())return null
     draft={sid:getSession(),parent:null,grade:null,session:null,slot:null,request:null,stage:'parent'}
    }
    if(question.test(s)&&!looksVisit)return next()
-   if(draft.stage==='confirm'&&confirm.test(c)){
+   const nativeExplicit=context.native&&/^(?:yes|haan|han|हाँ|हां)\b|^(?:हाँ|हां)/.test(c)&&/30|thirty|तीस/.test(s)&&/save|store|सेव|सहेज/.test(s)&&/book|reserve|बुक/.test(s)
+   if(draft.stage==='confirm'&&(confirm.test(c)||nativeExplicit)){
+    // A native yes alone is valid only after the full consent prompt was sent
+    // and model transcript confirms it was spoken. The model never authorizes
+    // a write. Explicit full voice consent is accepted after the displayed prompt.
+    if(context.native&&!context.canConfirm?.(!!nativeExplicit))return next()
     const existing=await status();if(existing){reset();return showStatus(existing)}
+    if(context.native&&!context.canConfirm?.(!!nativeExplicit))return next()
     const data={parent:draft.parent,grade:draft.grade,session:draft.session,language:getLanguage(),slot:draft.slot,consent:true,request_id:draft.request||uuid()}
     draft.request=data.request_id;save()
     try{
@@ -131,5 +138,71 @@
   }
   return {handle,reset}
  }
+
+ // Native Events data-channel adapter. A model function_call can only request
+ // the authoritative reply to ONE completed user transcript, never write data.
+ // Exact outgoing function_result follows Gemini Live Interactions tool protocol.
+ function nativeTool({process,send,isActive,onGuidance=()=>{}}){
+  let current=null,generation=0
+  const seenCalls=new Set(),seenTurns=new Set()
+  const validId=id=>typeof id==='string'&&id.length>0&&id.length<=128&&/^[\w.:-]+$/.test(id)
+  function active(turn){return isActive()&&current===turn&&turn.generation===generation}
+  function emit(call,result,error=false){
+   if(!isActive())return
+   send({event_type:'function_result',call_id:call.call_id,name:call.name,is_error:error,result})
+  }
+  function flush(turn){
+   if(!active(turn)||!turn.done)return
+   for(const call of turn.calls.splice(0)){
+    if(!turn.result?.handled){emit(call,{message:'No actionable booking dialogue in the latest finalized user turn. Do not claim a reservation.'},true);continue}
+    const r=turn.result
+    emit(call,{reply:r.reply,booking_confirmed:r.booked===true,awaiting_confirmation:r.awaitingConfirmation===true})
+    turn.delivered=true
+   }
+  }
+  function begin(id){
+   if(!isActive()||!validId(id)||seenTurns.has(id)||seenTurns.size>=48)return
+   seenTurns.add(id)
+   const previous=current
+   if(previous)for(const c of previous.calls.splice(0))emit(c,{message:'Previous user turn interrupted; no booking confirmation.'},true)
+   current={id,generation,done:false,started:false,calls:[],result:null,delivered:false,spoken:false,consentPrompt:previous?.result?.awaitingConfirmation===true&&previous.delivered===true,consentSpoken:previous?.spoken===true}
+  }
+  async function finish(id,text){
+   const turn=current
+   if(!turn||turn.id!==id||turn.started||!active(turn)||typeof text!=='string'||!text.trim()||text.length>300)return
+   turn.started=true
+   try{
+    const result=await process(text,{native:true,isCurrent:()=>active(turn),canConfirm:explicit=>active(turn)&&turn.consentPrompt&&(explicit||turn.consentSpoken)})
+    if(!active(turn))return
+    turn.result=result||null;turn.done=true
+    if(result?.handled)onGuidance(result)
+   }catch{
+    if(!active(turn))return
+    turn.result={handled:true,reply:'Booking status is unconfirmed. Do not claim the visit was booked. Ask the visitor to check booking status.'};turn.done=true
+   }
+   flush(turn)
+  }
+  function modelFinal(text){
+   if(!current?.result?.awaitingConfirmation||!current.delivered||typeof text!=='string')return
+   const s=normalize(text)
+   // The transcript is evidence the consent question was read, not approval.
+   // Only a separate newer final USER transcript can confirm.
+   current.spoken=/\b(?:30|thirty|tees)\b|तीस/.test(s)&&/save|store|retain|सेव|सहेज|संग्रह/.test(s)&&/book|reserv|बुक|आरक्षित/.test(s)&&/no (?:contact|external|messages)|without contact|koi (?:contact|external)|कोई (?:संपर्क|बाहरी)|संपर्क नहीं/.test(s)
+  }
+  function call(event){
+   if(!isActive()||!validId(event?.call_id)||!validId(event?.name)||seenCalls.has(event.call_id)||seenCalls.size>=64)return
+   seenCalls.add(event.call_id)
+   let args=event.arguments
+   try{if(typeof args==='string')args=JSON.parse(args)}catch{args=null}
+   if(event.name!=='school_visit_dialogue'||!args||typeof args!=='object'||Array.isArray(args)||Object.keys(args).length!==0){
+    emit(event,{message:'Unknown tool or unexpected input. No reservation made.'},true);return
+   }
+   if(!current||!active(current)){emit(event,{message:'Wait for a finalized visitor transcript. No reservation made.'},true);return}
+   current.calls.push({call_id:event.call_id,name:event.name});flush(current)
+  }
+  return {begin,finish,modelFinal,call,reset(){generation++;current=null;seenCalls.clear();seenTurns.clear()}}
+ }
+ globalThis.aarohiCreateNativeVisitTool=nativeTool
+
  globalThis.aarohiCreateVisitDialogue=factory
 })()
