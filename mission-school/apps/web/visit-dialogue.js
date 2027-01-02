@@ -98,6 +98,8 @@
   }
   async function handle(input,context={}){
    refreshDraft();const raw=String(input||''),s=normalize(raw),c=clean(raw)
+   // A principal meeting must not initiate or advance a campus-visit booking.
+   if(/\b(?:principal|headmaster|headmistress)\b|प्रिंसिपल|प्रधानाचार्य|प्रधानाचार्या/u.test(s)){if(draft)reset();return null}
    const looksVisit=(request.test(s)&&visit.test(s)&&!question.test(s))||/^(?:book(?:ing)?\s*(?:karo|kar do|kar dijiye|please)|बुक(?:िंग)?\s*(?:करो|कर दो|करें|कर दीजिए))$/.test(c)
    const askStatus=statusAsk.test(s)&&(request.test(s)||visit.test(s)||/बुक हुई/.test(s))
    if(!draft&&!looksVisit&&!askStatus)return null

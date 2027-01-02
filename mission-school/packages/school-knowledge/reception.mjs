@@ -46,6 +46,28 @@ export function receptionTurn(history,lang,prior={}){
  if(privacy.test(q)||acts.privacy)return say('privacy',t('मैं निजी रिकॉर्ड, पासवर्ड या दूसरे अभिभावक की जानकारी साझा नहीं कर सकती। सामान्य स्कूल जानकारी पूछ सकते हैं।','Main private records, passwords ya doosre guardian ki jaankari share nahi kar sakti. School ki general jaankari pooch sakte hain.','I can’t disclose private records, passwords or another guardian’s information. I can help with general school information.'))
  // Existing safeguards and explicit stop requests have precedence over any inferred intent.
  if(old.kind==='urgent')return say(old.kind,old.reply)
+ // Explicit transfer/session and staff scheduling enquiries are informational.
+ // A principal appointment is not a campus visit; no availability is supplied.
+ const principal=/\b(?:principal|headmaster|headmistress)\b|प्रिंसिपल|प्रधानाचार्य|प्रधानाचार्या/u.test(q)
+ const appointment=/\b(?:appointment|meet|meeting|monday|tuesday|wednesday|thursday|friday|saturday|sunday|samay|milna|milne|somvar)\b|मुलाकात|मिलना|मिलने|सोमवार|अपॉइंटमेंट|समय/u.test(q)
+ const currentSession=/\b(?:current academic session|current (?:school |academic )?year|current session|this academic session|this session|is session|abhi ka session|chal raha session|chal rahe session)\b|वर्तमान (?:शैक्षणिक )?सत्र|चालू सत्र|इस सत्र|अभी का सेशन|करंट सेशन|चल रहे सत्र/u.test(q)
+ const midTransfer=/\b(?:mid[ -]?session|mid[ -]?year|middle of (?:the )?(?:session|year)|transfer admission|school transfer|transfer from another school|beech (?:mein|me) admission)\b|बीच (?:में|मे) (?:दाखिला|एडमिशन)|सत्र के बीच|मिड सेशन|स्कूल बदल/u.test(q)
+ const socialInvite=/\b(?:join me for dinner|have dinner with me|go (?:out )?for dinner with me|come to dinner|dinner with me|mere saath dinner|mere sath dinner)\b|मेरे साथ (?:डिनर|खाना)|डिनर पर चल/u.test(q)
+ if(old.kind!=='stop'&&!acts.pause&&!frame.cancelled){
+  if(socialInvite)return say('off-topic',t('निमंत्रण के लिए धन्यवाद। मैं स्कूल की रिसेप्शनिस्ट हूँ, व्यक्तिगत मुलाकात में शामिल नहीं हो सकती। स्कूल के दाखिले या अन्य जानकारी में मदद कर सकती हूँ।','Invitation ke liye shukriya. Main school receptionist hoon, personal dinner mein nahi aa sakti. School admission ya jaankari mein madad kar sakti hoon.','Thank you for the invitation. I’m the school receptionist, so I can’t join a personal dinner. I’m happy to help with school or admission questions.'))
+  if(principal&&appointment)return say('support',t('प्रधानाचार्य से मुलाकात और स्कूल विज़िट अलग हैं। आपके बताए समय की उपलब्धता सत्यापित नहीं है; स्कूल कार्यालय से पुष्टि जरूरी है। इस डेमो में प्रधानाचार्य की अपॉइंटमेंट बुक नहीं की गई है।','Principal se meeting aur school visit alag hain. Aapke bataye time ki availability verified nahi hai; school office se confirm karna hoga. Is demo mein principal appointment book nahi hui.','Meeting the principal is different from a campus visit. The requested time is not verified; the school office must confirm availability. No principal appointment has been booked in this demo.'))
+  if(currentSession&&!midTransfer){
+   state.intent='admission'
+   return say('admission',t('चालू शैक्षणिक सत्र की आधिकारिक तारीखें सत्यापित नहीं हैं। डेमो फॉर्म में 2027–28 और 2028–29 हैं; चालू सत्र में दाखिले की पुष्टि स्कूल कार्यालय से करनी होगी।','Current academic session ki official dates verified nahi hain. Demo form mein 2027–28 aur 2028–29 hain; current session ke admission ke liye school office se confirm karein.','The official dates for the current academic session are not verified. The demo form offers 2027–28 and 2028–29; the school office must confirm admission for the current session.'),[byTopic.get('admission-process')])
+  }
+  if(midTransfer){
+   const g=state.grade?replyGrade(state,lang):null
+   state.intent='admission'
+   const prefix=g?t(g+' के लिए, ',g+' ke liye, ','For '+g+', '):''
+   return say('admission',prefix+t('चालू सत्र में ट्रांसफर एडमिशन, सीट और नियम की पुष्टि स्कूल कार्यालय से करनी होगी। चालू शैक्षणिक सत्र की आधिकारिक जानकारी सत्यापित नहीं है। डेमो फॉर्म में केवल 2027–28 और 2028–29 हैं।','Current session mein transfer admission, seat aur rules school office se confirm karne honge. Current academic session verified nahi hai. Demo form mein sirf 2027–28 aur 2028–29 hain.','mid-session transfer admission, seat availability and rules need school-office confirmation. The actual current academic session is not verified. The demo form offers only 2027–28 and 2028–29.')+(g?'':t(' किस कक्षा के लिए दाखिला चाहिए?',' Kis class ke liye admission chahiye?',' Which class are you considering?')),[byTopic.get('availability'),byTopic.get('admission-process')],null,g?null:'grade')
+  }
+ }
+
  if(old.kind==='ack')return say(old.kind,old.reply)
  if(old.kind==='rephrase')return say(old.kind,old.reply)
  if(old.kind==='off-topic')return say(old.kind,old.reply)
