@@ -35,6 +35,13 @@ if(dialog&&typeof dialog.showModal==='function'){
  let ready=false,peer=null,stream=null,channel=null,attempt=0,timer=null,connectTimer=null,deadline=0,muted=false,connecting=false,active=false
  const texts=new Map(),retry=el('liveRetry'),visitReview=el('liveVisitReview'),visitHint=el('liveVisitHint'),visitChat=el('liveVisitChat')
  let pendingVisit=null
+ const nativeResult=el('liveBookingResult')
+ const nativeTool=window.aarohiCreateNativeVisitTool?.({
+  process:(text,context)=>window.aarohiNativeVisitTurn?.(text,context),
+  send:event=>{if(channel?.readyState!=='open')throw Error('Live tool unavailable');channel.send(JSON.stringify(event))},
+  isActive:()=>active&&consent.checked&&channel?.readyState==='open',
+  onGuidance:result=>{if(nativeResult){nativeResult.textContent=result.reply;nativeResult.hidden=false;nativeResult.scrollTop=0}}
+ })
  function clearVisit(){pendingVisit=null;visitReview.hidden=true;visitHint.hidden=true;if(visitChat)visitChat.hidden=true}
  let context=null,meterTimer=null,drainTimer=null
  // Unlock audio directly in a tap. The analyser is only attached after explicit mic consent.
@@ -88,7 +95,7 @@ if(dialog&&typeof dialog.showModal==='function'){
   stream?.getTracks().forEach(track=>track.stop());stream=null
   if(oldChannel?.readyState==='open'){try{oldChannel.send(JSON.stringify({event_type:'interaction.cancel'}))}catch{};setTimeout(()=>{try{old?.close()}catch{}},250)}else if(old)try{old.close()}catch{}
   audio.pause();audio.srcObject=null;resumeOutput();muted=false;el('liveMute').setAttribute('aria-pressed','false');el('liveMute').textContent=L('Mute mic')
-  el('livePlay').hidden=true;controls.hidden=true;setup.hidden=false;consent.checked=false;code.value='';texts.clear();caption.replaceChildren();caption.hidden=true;clearVisit()
+  el('livePlay').hidden=true;controls.hidden=true;setup.hidden=false;consent.checked=false;code.value='';texts.clear();caption.replaceChildren();caption.hidden=true;clearVisit();nativeTool?.reset();if(nativeResult){nativeResult.hidden=true;nativeResult.textContent=''}
   status(message);updateStart()
  }
  async function availability(){
@@ -107,6 +114,8 @@ if(dialog&&typeof dialog.showModal==='function'){
   if(!entry)return
   const text=entry.parts.join('').trim()
   if(entry.source==='user')clearVisit()
+  if(entry.source==='user'&&entry.finalParts?.length)void nativeTool?.finish(entry.id,entry.finalParts.join('').trim())
+  if(entry.source==='model'&&entry.finalParts?.length)nativeTool?.modelFinal(entry.finalParts.join('').trim())
   if(!text)return
   if(entry.source==='user'){
    if(active&&consent.checked&&typeof window.aarohiReviewLiveVisit==='function'){
@@ -140,8 +149,10 @@ if(dialog&&typeof dialog.showModal==='function'){
    case 'output.audio.stop':status(muted?'Microphone muted':'Listening · Speak naturally',muted?'ready':'listening');break
    case 'output.transcript.start':
     if(event.source==='user'&&orb.dataset.state==='speaking')interruptOutput()
-    texts.set(event.transcript_id,{source:event.source||'model',parts:[]});break
-   case 'output.transcript.delta':if(event.transcription_type!=='interim'&&typeof event.text==='string')texts.get(event.transcript_id)?.parts.push(event.text);break
+    if(event.source==='user')nativeTool?.begin(event.transcript_id)
+    texts.set(event.transcript_id,{id:event.transcript_id,source:event.source||'model',parts:[],finalParts:[]});break
+   case 'output.transcript.delta':if(event.transcription_type!=='interim'&&typeof event.text==='string')texts.get(event.transcript_id)?.parts.push(event.text);if(event.transcription_type==='final'&&typeof event.text==='string')texts.get(event.transcript_id)?.finalParts.push(event.text);break
+   case 'function_call':nativeTool?.call(event);break
    case 'output.transcript.stop':addCaption(texts.get(event.transcript_id));texts.delete(event.transcript_id);break
    case 'interaction.completed':release('Live conversation completed. Microphone is off.');break
    case 'interaction.requires_reconnection':release('Live needs a new connection. Please start another session.');break
