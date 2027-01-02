@@ -417,3 +417,5 @@ body[data-view="staff"] #portal:not([hidden]){display:none}body[data-view="staff
 #liveManualVisit{background:#167b76;border-color:#167b76;color:#fff}
 #liveManualVisit:hover{background:#1b928a;color:#fff}
 @media(max-width:520px){.workspace-actions{justify-content:flex-start;width:100%}.workspace-actions .workspace-enquiry{flex:1 1 160px}}
+
+#bookVisitFromChat{background:#167b76;border-color:#167b76;color:#fff}#bookVisitFromChat:hover{background:#116661;color:#fff}.modern-reception #log p{white-space:pre-wrap}
