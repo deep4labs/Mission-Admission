@@ -419,3 +419,5 @@ body[data-view="staff"] #portal:not([hidden]){display:none}body[data-view="staff
 @media(max-width:520px){.workspace-actions{justify-content:flex-start;width:100%}.workspace-actions .workspace-enquiry{flex:1 1 160px}}
 
 #bookVisitFromChat{background:#167b76;border-color:#167b76;color:#fff}#bookVisitFromChat:hover{background:#116661;color:#fff}.modern-reception #log p{white-space:pre-wrap}
+
+.live-booking-result{white-space:pre-wrap;text-align:left;background:#173c43;color:#d9f8f1;border:1px solid #327a73;border-radius:12px;padding:12px;font-size:14px;line-height:1.5;max-height:180px;overflow:auto}.live-booking-result[hidden]{display:none}
